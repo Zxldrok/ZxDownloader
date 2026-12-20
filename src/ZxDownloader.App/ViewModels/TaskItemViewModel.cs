@@ -188,7 +188,15 @@ public sealed partial class TaskItemViewModel : ObservableObject
     private void Resume() => _manager.ResumeAsync(Task.Id);
 
     [RelayCommand]
-    private async Task CancelAsync() => await _manager.CancelAsync(Task.Id);
+    private async Task CancelAsync()
+    {
+        // Action destructive : on confirme avant de stopper le téléchargement
+        // en cours (le fichier partiel reste récupérable via « Réessayer »).
+        if (!await ConfirmationDialog.ShowAsync(
+                Loc.Get("confirm_cancel_title"), Loc.Get("confirm_cancel_message")))
+            return;
+        await _manager.CancelAsync(Task.Id);
+    }
 
     [RelayCommand]
     private void Retry() => _manager.RetryAsync(Task.Id);
@@ -202,6 +210,12 @@ public sealed partial class TaskItemViewModel : ObservableObject
     /// depuis la base : on supprime l'enregistrement et on demande le retrait de la ligne.</summary>
     private async Task RemoveAsync()
     {
+        // Action destructive : suppression définitive de la tâche et de son
+        // enregistrement dans l'historique ; on demande confirmation.
+        if (!await ConfirmationDialog.ShowAsync(
+                Loc.Get("confirm_remove_title"), Loc.Get("confirm_remove_message")))
+            return;
+
         if (_manager.Remove(Task.Id))
             return;
 

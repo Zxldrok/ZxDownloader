@@ -148,7 +148,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         // générateur Mvvm ; Start() est idempotent, le double appel est sans
         // risque et la surveillance démarre dans tous les cas.
         if (ClipboardDetectionEnabled) _clipboard.Start();
-        RefreshComponentInfo();
+        // Refresh détaché : la lecture des versions lance les binaires externes
+        // (GetVersionAsync) et ne doit pas bloquer le fil d'appel du constructeur.
+        _ = RefreshComponentInfoAsync();
     }
 
     private void LoadFromStore()
@@ -180,13 +182,22 @@ public sealed partial class SettingsViewModel : ObservableObject
         SpeedLimit = _settings.GetValue("downloads.speedlimit", string.Empty);
     }
 
-    private void RefreshComponentInfo()
+    private async Task RefreshComponentInfoAsync()
     {
-        var yt = _engine.GetVersion();
-        YtDlpVersion = yt is null ? Loc.Get("component_missing") : $"{Loc.Get("component_version")} : {yt}";
+        try
+        {
+            var yt = await _engine.GetVersionAsync().ConfigureAwait(false);
+            YtDlpVersion = yt is null ? Loc.Get("component_missing") : $"{Loc.Get("component_version")} : {yt}";
 
-        var ff = _mediaEngine.GetVersion();
-        FfmpegVersion = ff is null ? Loc.Get("component_missing") : $"{Loc.Get("component_version")} : {ff}";
+            var ff = await _mediaEngine.GetVersionAsync().ConfigureAwait(false);
+            FfmpegVersion = ff is null ? Loc.Get("component_missing") : $"{Loc.Get("component_version")} : {ff}";
+        }
+        catch (Exception ex)
+        {
+            // Refresh best-effort : l'UI garde les valeurs par défaut plutôt que
+            // de propager une exception depuis le fire-and-forget du constructeur.
+            AppServices.Current?.Logger.Warn($"Lecture des versions des composants échouée :: {ex.GetType().Name}: {ex.Message}");
+        }
     }
 
     public void OnFolderChosen(string path) => DestinationFolder = path;
@@ -270,7 +281,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             var json = await http.GetStringAsync("https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest");
             using var doc = JsonDocument.Parse(json);
             var tag = doc.RootElement.TryGetProperty("tag_name", out var t) ? t.GetString() : null;
-            var local = _engine.GetVersion();
+            var local = await _engine.GetVersionAsync();
 
             if (tag is null || local is null)
             {
@@ -337,12 +348,37 @@ public sealed partial class SettingsViewModel : ObservableObject
 
             var services = AppServices.Current;
             var targetPath = Path.Combine(services!.ComponentsFolder, "yt-dlp.exe");
-            var bytes = await http.GetByteArrayAsync(assetUrl);
-            await File.WriteAllBytesAsync(targetPath, bytes);
 
-            // Vérification réelle : le nouvel binaire doit s'exécuter et rapporter une version.
+            // Téléchargement vers un fichier temporaire puis remplacement atomique :
+            // une coupure pendant l'écriture ne doit pas laisser un binaire
+            // corrompu sur le chemin final (qui sera exécuté au prochain téléchargement).
+            var tempPath = targetPath + ".download";
+            var bytes = await http.GetByteArrayAsync(assetUrl);
+
+            // Garde anti-corruption/troncature : un binaire yt-dlp fait ~15-25 Mo ;
+            // une réponse tronquée ou une page d'erreur du proxy est rejetée avant
+            // d'écrire quoi que ce soit sur le binaire en place.
+            if (bytes.Length < 1_000_000)
+            {
+                ErrorMessage = Loc.Get("error_generic");
+                AppServices.Current?.Logger.Error(
+                    $"Mise à jour annulée : asset téléchargé trop petit ({bytes.Length} octets) — binaire en place conservé.");
+                return;
+            }
+
+            await File.WriteAllBytesAsync(tempPath, bytes);
+
+            // Remplacement atomique : rename dans le même dossier (NTFS). L'ancien
+            // binaire est remplacé en une seule opération, jamais à mi-chemin.
+            if (File.Exists(targetPath))
+                File.Replace(tempPath, targetPath, null);
+            else
+                File.Move(tempPath, targetPath);
+
+            // Vérification réelle : le nouvel binaire en place doit s'exécuter et
+            // rapporter une version (le composant est rechargé depuis le dossier).
             services.Locator.AddSearchFolder(services.ComponentsFolder);
-            var version = _engine.GetVersion();
+            var version = await _engine.GetVersionAsync();
             ComponentMessage = version is null
                 ? Loc.Get("component_missing")
                 : $"{Loc.Get("component_version")} : {version}";

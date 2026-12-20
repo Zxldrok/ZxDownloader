@@ -156,11 +156,23 @@ public sealed class DownloadManager : IDisposable
             _tasks[task.Id] = new TaskState { Task = task };
         }
 
-        await _repository.SaveAsync(task).ConfigureAwait(false);
-        RaiseTaskUpdated(task);
+        try
+        {
+            await _repository.SaveAsync(task).ConfigureAwait(false);
+            RaiseTaskUpdated(task);
 
-        // Détaché : RunWorkerAsync capture toutes ses propres erreurs.
-        _ = Task.Run(() => RunWorkerAsync(task.Id), CancellationToken.None);
+            // Détaché : RunWorkerAsync capture toutes ses propres erreurs.
+            _ = Task.Run(() => RunWorkerAsync(task.Id), CancellationToken.None);
+        }
+        catch
+        {
+            // La persistance a échoué : la tâche ne doit pas rester « morte » dans
+            // la file — aucun worker ne la prendrait et un ré-enqueue serait refusé
+            // par le garde anti-doublon ci-dessus. On rollback l'index et on
+            // propage l'erreur d'origine.
+            lock (_gate) _tasks.Remove(task.Id);
+            throw;
+        }
     }
 
     private async Task RunWorkerAsync(Guid taskId)
@@ -273,12 +285,20 @@ public sealed class DownloadManager : IDisposable
             {
                 lock (_gate)
                 {
-                    task.Status = DownloadStatus.Echoue;
-                    // Un COMException/WinRT peut porter un message vide : on garantit
-                    // toujours un détail lisible dans l'UI.
-                    task.ErrorMessage = string.IsNullOrWhiteSpace(ex.Message)
-                        ? $"{ex.GetType().Name} ({ex.GetType().FullName})"
-                        : ex.Message;
+                    // Garde anti-périmée (même logique que le chemin d'annulation
+                    // ci-dessus) : après une pause→reprise, l'ancien worker peut
+                    // sortir sur une exception non-annulation et écraser le statut
+                    // du nouveau worker par « Echoue ». On n'écrit que si ce worker
+                    // possède encore la tâche et qu'elle n'est pas replanifiée.
+                    if (ReferenceEquals(state.Cts, cts) && task.Status != DownloadStatus.EnAttente)
+                    {
+                        task.Status = DownloadStatus.Echoue;
+                        // Un COMException/WinRT peut porter un message vide : on garantit
+                        // toujours un détail lisible dans l'UI.
+                        task.ErrorMessage = string.IsNullOrWhiteSpace(ex.Message)
+                            ? $"{ex.GetType().Name} ({ex.GetType().FullName})"
+                            : ex.Message;
+                    }
                 }
                 // Le détail technique (code de sortie, stderr tronqué) voyage dans
                 // ProprieteTechnique pour EngineException : on le journalise aussi.

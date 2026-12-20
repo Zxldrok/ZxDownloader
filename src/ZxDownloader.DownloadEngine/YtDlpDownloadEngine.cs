@@ -40,11 +40,11 @@ public sealed class YtDlpDownloadEngine : IDownloadEngine
 
     public string? ResolveExecutablePath() => _locator.Find(ExecutableName);
 
-    public string? GetVersion()
+    public async Task<string?> GetVersionAsync(CancellationToken ct = default)
     {
         var path = ResolveExecutablePath();
         if (path is null) return null;
-        var result = _runner.RunAsync(path, ["--version"], timeout: TimeSpan.FromSeconds(15)).GetAwaiter().GetResult();
+        var result = await _runner.RunAsync(path, ["--version"], ct: ct, timeout: TimeSpan.FromSeconds(15)).ConfigureAwait(false);
         return result.Success ? result.StandardOutput.Trim() : null;
     }
 

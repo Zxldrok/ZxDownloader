@@ -127,6 +127,13 @@ public static class Loc
         ["conversion_note"] = "La conversion ne améliore pas la qualité du source : elle change uniquement le conteneur ou le codec.",
         ["conversion_running"] = "Conversion en cours…",
         ["conversion_done"] = "Conversion terminée.",
+
+        // Confirmations des actions destructives (retrait / annulation d'une tâche).
+        ["confirm_button"] = "Confirmer",
+        ["confirm_cancel_title"] = "Annuler le téléchargement ?",
+        ["confirm_cancel_message"] = "Le téléchargement en cours sera stoppé. Le fichier partiel est conservé : « Réessayer » permet de le reprendre.",
+        ["confirm_remove_title"] = "Retirer cette tâche ?",
+        ["confirm_remove_message"] = "La tâche et son enregistrement dans l'historique seront supprimés définitivement.",
     };
 
     private static readonly Dictionary<string, string> English = new()
@@ -235,6 +242,13 @@ public static class Loc
         ["conversion_note"] = "Conversion does not improve source quality: it only changes container or codec.",
         ["conversion_running"] = "Converting…",
         ["conversion_done"] = "Conversion finished.",
+
+        // Confirmations for destructive actions (remove / cancel a task).
+        ["confirm_button"] = "Confirm",
+        ["confirm_cancel_title"] = "Cancel this download?",
+        ["confirm_cancel_message"] = "The download in progress will be stopped. The partial file is kept: \"Retry\" lets you resume it.",
+        ["confirm_remove_title"] = "Remove this task?",
+        ["confirm_remove_message"] = "The task and its history record will be permanently deleted.",
     };
 
     public static string Get(string key)

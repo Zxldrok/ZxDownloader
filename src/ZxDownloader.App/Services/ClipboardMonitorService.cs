@@ -76,11 +76,16 @@ public sealed class ClipboardMonitorService : IDisposable
     {
         if (_cts is not null)
             return;
-        _cts = new CancellationTokenSource();
+        // Le CTS est capturé dans une variable locale : Stop() peut nullifier le
+        // champ pendant que la boucle fire-and-forget tourne encore. Lire le champ
+        // à chaque itération exposait à NullReferenceException, et un Dispose()
+        // dans Stop() à ObjectDisposedException sur le Token.
+        var cts = new CancellationTokenSource();
+        _cts = cts;
         AppServices.Current?.Logger.Info("Surveillance du presse-papiers démarrée.");
         _ = Task.Run(async () =>
         {
-            while (!_cts.IsCancellationRequested)
+            while (!cts.IsCancellationRequested)
             {
                 try
                 {
@@ -110,20 +115,22 @@ public sealed class ClipboardMonitorService : IDisposable
                 }
                 try
                 {
-                    await Task.Delay(_interval, _cts.Token);
+                    await Task.Delay(_interval, cts.Token);
                 }
                 catch (OperationCanceledException)
                 {
                     break;
                 }
             }
-        }, _cts.Token);
+        }, cts.Token);
     }
 
     public void Stop()
     {
+        // Pas de Dispose : la boucle peut encore être en Task.Delay avec ce Token
+        // au moment du cancel. Cancel() suffit à sortir la boucle proprement ;
+        // le CTS non disposé est récupéré par le GC.
         _cts?.Cancel();
-        _cts?.Dispose();
         _cts = null;
     }
 

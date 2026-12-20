@@ -41,11 +41,11 @@ public sealed class FfmpegMediaEngine : IMediaEngine
     public string? ResolveExecutablePath() => _locator.Find("ffmpeg.exe");
     public string? ResolveProbePath() => _locator.Find("ffprobe.exe");
 
-    public string? GetVersion()
+    public async Task<string?> GetVersionAsync(CancellationToken ct = default)
     {
         var path = ResolveExecutablePath();
         if (path is null) return null;
-        var result = _runner.RunAsync(path, ["-version"], timeout: TimeSpan.FromSeconds(15)).GetAwaiter().GetResult();
+        var result = await _runner.RunAsync(path, ["-version"], ct: ct, timeout: TimeSpan.FromSeconds(15)).ConfigureAwait(false);
         if (!result.Success) return null;
         var firstLine = result.StandardOutput.Split('\n').FirstOrDefault();
         return firstLine?.Trim();

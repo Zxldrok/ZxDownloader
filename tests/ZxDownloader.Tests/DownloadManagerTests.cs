@@ -15,7 +15,7 @@ internal sealed class FakeDownloadEngine : IDownloadEngine
         ct => Task.FromResult(@"C:\fake\file.mp4");
 
     public string? ResolveExecutablePath() => @"C:\fake\yt-dlp.exe";
-    public string? GetVersion() => "0.0.0-test";
+    public Task<string?> GetVersionAsync(CancellationToken ct = default) => Task.FromResult<string?>("0.0.0-test");
     public Task<MediaInfo> AnalyzeAsync(string url, CancellationToken ct = default) =>
         Task.FromResult(new MediaInfo { Id = url, Url = url });
     public string BuildFormatSelector(FormatChoice choice, int? height = null) => "best";

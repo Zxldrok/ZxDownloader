@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Page
     x:Class="ZxDownloader.App.Pages.HistoryPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -9,7 +9,8 @@
             <TextBlock Style="{StaticResource SectionTitleStyle}" Text="{x:Bind ViewModel.SectionTitle, Mode=OneWay}" />
             <StackPanel Orientation="Horizontal" Spacing="12">
                 <TextBox x:Name="SearchBox" Width="320"
-                         Text="{x:Bind ViewModel.SearchQuery, Mode=TwoWay}" />
+                         Text="{x:Bind ViewModel.SearchQuery, Mode=TwoWay}"
+                         PlaceholderText="{x:Bind ViewModel.SearchPlaceholder, Mode=OneWay}" />
                 <ComboBox Width="140"
                           ItemsSource="{x:Bind ViewModel.StatusFilters}"
                           SelectedItem="{x:Bind ViewModel.StatusFilter, Mode=TwoWay}" />

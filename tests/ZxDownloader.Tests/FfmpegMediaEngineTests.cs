@@ -43,9 +43,9 @@ public sealed class FfmpegMediaEngineTests
     }
 
     [Fact]
-    public void Version_IsReported()
+    public async Task Version_IsReported()
     {
-        var version = CreateEngine().GetVersion();
+        var version = await CreateEngine().GetVersionAsync();
         Assert.NotNull(version);
         Assert.Contains("ffmpeg", version!, StringComparison.OrdinalIgnoreCase);
     }

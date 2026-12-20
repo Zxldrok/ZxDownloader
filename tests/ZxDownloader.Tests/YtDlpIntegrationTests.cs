@@ -44,12 +44,12 @@ public sealed class YtDlpIntegrationTests
     }
 
     [Fact]
-    public void YtDlp_IsDetected_WithVersion()
+    public async Task YtDlp_IsDetected_WithVersion()
     {
         var engine = CreateEngine();
         var path = engine.ResolveExecutablePath();
         Assert.NotNull(path);
-        var version = engine.GetVersion();
+        var version = await engine.GetVersionAsync();
         Assert.NotNull(version);
         Assert.Matches(@"^\d{4}\.\d{2}\.\d{2}", version!); // format date yt-dlp
     }

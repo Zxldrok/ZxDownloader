@@ -43,6 +43,10 @@ public sealed partial class DownloadPage : Page
             UrlBox.LostFocus += (_, _) => urlFocused = false;
             // Le clic utilisateur relance le focus normalement et coupe la boucle.
             UrlBox.PointerPressed += (_, _) => stop = true;
+            // Toute touche clavier (Tab, flèches, saisie) trahit une intention
+            // utilisateur : la boucle s'arrête aussi, au lieu de repyer le focus
+            // et de coincer la navigation clavier pendant quelques secondes.
+            this.PreviewKeyDown += (_, _) => stop = true;
             for (var i = 0; i < 80 && !stop; i++)
             {
                 await Task.Delay(100);

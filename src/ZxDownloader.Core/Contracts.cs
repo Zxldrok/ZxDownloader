@@ -10,8 +10,10 @@ public interface IDownloadEngine : IAsyncDisposable
     /// <summary>Vérifie la dépendance et retourne son chemin résolu.</summary>
     string? ResolveExecutablePath();
 
-    /// <summary>Version du composant (ex. « 2026.12.06 ») ou null si absent.</summary>
-    string? GetVersion();
+    /// <summary>Version du composant (ex. « 2026.12.06 ») ou null si absent.
+    /// Asynchrone : la version est lue en lançant le binaire externe, ce qui ne
+    /// doit jamais bloquer le fil d'appel (UI).</summary>
+    Task<string?> GetVersionAsync(CancellationToken ct = default);
 
     /// <summary>Signale la progression structurée des téléchargements en cours.</summary>
     event EventHandler<ProgressUpdate>? Progress;
@@ -46,7 +48,10 @@ public interface IMediaEngine
 {
     string? ResolveExecutablePath();
     string? ResolveProbePath();
-    string? GetVersion();
+
+    /// <summary>Version du composant (ex. « 6.0 ») ou null si absent. Asynchrone :
+    /// la lecture lance le binaire externe et ne doit pas bloquer le fil d'appel.</summary>
+    Task<string?> GetVersionAsync(CancellationToken ct = default);
 
     /// <summary>Convertit un fichier média vers le conteneur/format demandé.</summary>
     Task<string> ConvertAsync(string inputPath, string outputExtension,

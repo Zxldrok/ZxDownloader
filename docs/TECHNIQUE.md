@@ -11,7 +11,7 @@
 | **ZxDownloader.MediaEngine** | Moteur FFmpeg : conversion, extraction audio, sondage | Core |
 | **ZxDownloader.Persistence** | SQLite : repository (historique), settings store | Core |
 | **ZxDownloader.App** | Interface WinUI 3 : pages, ViewModels, services UI | Core, DownloadEngine, MediaEngine, Persistence |
-| **ZxDownloader.Tests** | 58 tests (xUnit) : unitaires + intégration | Tous |
+| **ZxDownloader.Tests** | 59 tests (xUnit) : unitaires + intégration | Tous |
 
 ### Patterns
 

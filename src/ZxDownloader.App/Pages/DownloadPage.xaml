@@ -18,9 +18,10 @@
                     <TextBlock Style="{StaticResource FieldLabelStyle}" Text="{x:Bind ViewModel.UrlLabel, Mode=OneWay}" />
                     <TextBox x:Name="UrlBox"
                              Text="{x:Bind ViewModel.UrlInput, Mode=TwoWay}"
+                              PlaceholderText="{x:Bind ViewModel.UrlPlaceholder, Mode=OneWay}"
                              AcceptsReturn="True"
                              TextWrapping="Wrap"
-                             Height="48"
+                             MinHeight="48"
                              VerticalAlignment="Top"
                              Background="{StaticResource FieldBrush}"
                              BorderThickness="0"

@@ -98,8 +98,8 @@ public sealed class ProcessRunner : IProcessRunner
             return new ProcessResult
             {
                 ExitCode = -1,
-                StandardOutput = stdout.ToString(),
-                StandardError = stderr.ToString(),
+                StandardOutput = DrainText(stdoutTask, stdout),
+                StandardError = DrainText(stderrTask, stderr),
                 TimedOut = timeoutCts?.IsCancellationRequested ?? false,
                 WasCancelled = ct.IsCancellationRequested,
             };
@@ -112,8 +112,8 @@ public sealed class ProcessRunner : IProcessRunner
         var result = new ProcessResult
         {
             ExitCode = process.ExitCode,
-            StandardOutput = stdout.ToString(),
-            StandardError = stderr.ToString(),
+            StandardOutput = DrainText(stdoutTask, stdout),
+            StandardError = DrainText(stderrTask, stderr),
             TimedOut = timeoutCts?.IsCancellationRequested ?? false,
             WasCancelled = ct.IsCancellationRequested,
         };
@@ -124,6 +124,16 @@ public sealed class ProcessRunner : IProcessRunner
 
         return result;
     }
+
+    /// <summary>Retourne le contenu vidé du flux si la tâche de vidage est
+    /// terminée ; sinon signale explicitement que la sortie n'a pas pu être lue.
+    /// Lire un StringBuilder pendant qu'une tâche de vidage encore active y
+    /// écrit est une course (corruption/troncature silencieuse) : avant ce
+    /// garde-fou, un processus tué dont les pipes restaient ouverts produisait
+    /// une sortie tronquée ou corrompue sans trace.</summary>
+    private static string DrainText(Task drainTask, System.Text.StringBuilder buffer) =>
+        drainTask.IsCompleted ? buffer.ToString()
+            : "[vidage des flux toujours actif au garde-fou : sortie non lue]";
 
     private static async Task KillSafelyAsync(Process process)
     {
