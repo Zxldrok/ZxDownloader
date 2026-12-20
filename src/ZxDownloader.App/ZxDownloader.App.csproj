@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>ZxDownloader.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Platforms>x64</Platforms>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableDefaultXamlItems>true</EnableDefaultXamlItems>
+    <AppxGeneratePackages>false</AppxGeneratePackages>
+    <WindowsPackageType>None</WindowsPackageType>
+    <!-- Le compilateur XAML en sous-processus échoue sur les systèmes Windows
+         non-anglais (WMC9999) ; l'hôte intégré évite ce bug. -->
+    <UseXamlCompilerExecutable>false</UseXamlCompilerExecutable>
+    <!-- MVVMTK0045 : faux positif — les propriétés [ObservableProperty] sont
+         consommées par le code XAML généré (x:Bind), invisible pour l'analyseur. -->
+    <NoWarn>MVVMTK0045</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ZxDownloader.Core\ZxDownloader.Core.csproj" />
+    <ProjectReference Include="..\..\src\ZxDownloader.DownloadEngine\ZxDownloader.DownloadEngine.csproj" />
+    <ProjectReference Include="..\..\src\ZxDownloader.MediaEngine\ZxDownloader.MediaEngine.csproj" />
+    <ProjectReference Include="..\..\src\ZxDownloader.Persistence\ZxDownloader.Persistence.csproj" />
+  </ItemGroup>
+
+</Project>

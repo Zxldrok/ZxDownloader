@@ -1,0 +1,9 @@
+# Artefacts de build (.NET)
+bin/
+obj/
+.vs/
+*.user
+TestResults/
+
+# Sorties de publication (régénérables via make-release.ps1)
+release/

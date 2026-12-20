@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="ZxDownloader.App.Pages.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ScrollView>
+        <!-- Pas de MaxWidth ni de largeur fixe : chaque rangée de champs est une
+        grille à colonnes proportionnelles (*) qui s'adapte à la largeur de la
+        fenêtre au lieu de déborder et d'être tronquée. -->
+    <StackPanel Spacing="16" Margin="24,20,24,24">
+
+            <TextBlock Style="{StaticResource SectionTitleStyle}" Text="{x:Bind ViewModel.SectionTitle, Mode=OneWay}" />
+
+            <!-- Général -->
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="10">
+                    <TextBlock FontSize="15" FontWeight="SemiBold" Text="{x:Bind ViewModel.GeneralLabel, Mode=OneWay}" />
+                    <StackPanel Spacing="6">
+                        <TextBlock Style="{StaticResource FieldLabelStyle}" Text="{x:Bind ViewModel.LanguageSettingLabel, Mode=OneWay}" TextWrapping="Wrap" />
+                        <ComboBox ItemsSource="{x:Bind ViewModel.LanguageOptions}" SelectedItem="{x:Bind ViewModel.Language, Mode=TwoWay}" />
+                    </StackPanel>
+                    <CheckBox IsChecked="{x:Bind ViewModel.NotificationsEnabled, Mode=TwoWay}"
+                              Content="{x:Bind ViewModel.NotificationsSettingLabel, Mode=OneWay}" />
+                    <CheckBox IsChecked="{x:Bind ViewModel.ClipboardDetectionEnabled, Mode=TwoWay}"
+                              Content="{x:Bind ViewModel.ClipboardSettingLabel, Mode=OneWay}" />
+                </StackPanel>
+            </Border>
+
+            <!-- Téléchargements -->
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="10">
+                    <TextBlock FontSize="15" FontWeight="SemiBold" Text="{x:Bind ViewModel.DownloadsLabel, Mode=OneWay}" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Spacing="6" Margin="0,0,12,0">
+                            <TextBlock Style="{StaticResource FieldLabelStyle}" Text="{x:Bind ViewModel.DestinationSettingLabel, Mode=OneWay}" />
+                            <TextBox x:Name="DestinationBox" Text="{x:Bind ViewModel.DestinationFolder, Mode=TwoWay}" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Style="{StaticResource SubtleButtonStyle}" VerticalAlignment="Bottom"
+                                Content="{x:Bind ViewModel.BrowseLabel, Mode=OneWay}"
+                                Click="OnBrowseClick" />
+                    </Grid>
+                    <!-- Cinq champs sur des colonnes proportionnelles : ils se
+                        rétractent ensemble au lieu de déborder du card. -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Spacing="6" Margin="0,0,6,0">
+                            <TextBlock Style="{StaticResource FieldLabelStyle}" Text="{x:Bind ViewModel.MaxConcurrentSettingLabel, Mode=OneWay}" TextWrapping="Wrap" />
+                            <NumberBox Minimum="1" Maximum="8" Value="{x:Bind ViewModel.MaxConcurrentValue, Mode=TwoWay}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="6" Margin="6,0">
+                            <TextBlock Style="{StaticResource FieldLabelStyle}" Text="{x:Bind ViewModel.PreferredQualitySettingLabel, Mode=OneWay}" TextWrapping="Wrap" />
+                            <ComboBox ItemsSource="{x:Bind ViewModel.QualityOptions}" SelectedItem="{x:Bind ViewModel.PreferredQuality, Mode=TwoWay}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Spacing="6" Margin="6,0">
+                            <TextBlock Style="{StaticResource FieldLabelStyle}" Text="{x:Bind ViewModel.DefaultVideoSettingLabel, Mode=OneWay}" TextWrapping="Wrap" />
+                            <ComboBox ItemsSource="{x:Bind ViewModel.VideoContainers}" SelectedItem="{x:Bind ViewModel.DefaultVideoContainer, Mode=TwoWay}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="3" Spacing="6" Margin="6,0">
+                            <TextBlock Style="{StaticResource FieldLabelStyle}" Text="{x:Bind ViewModel.DefaultAudioSettingLabel, Mode=OneWay}" TextWrapping="Wrap" />
+                            <ComboBox ItemsSource="{x:Bind ViewModel.AudioFormats}" SelectedItem="{x:Bind ViewModel.DefaultAudioFormat, Mode=TwoWay}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="4" Spacing="6" Margin="6,0,0,0">
+                            <TextBlock Style="{StaticResource FieldLabelStyle}" Text="{x:Bind ViewModel.SpeedLimitSettingLabel, Mode=OneWay}" TextWrapping="Wrap" />
+                            <TextBox x:Name="SpeedLimitBox" Text="{x:Bind ViewModel.SpeedLimit, Mode=TwoWay}" />
+                            <TextBlock Text="En Ko/s (ex. : 512, 2048)" FontSize="12"
+                                       Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Composants -->
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="10">
+                    <TextBlock FontSize="15" FontWeight="SemiBold" Text="{x:Bind ViewModel.ComponentsLabel, Mode=OneWay}" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Spacing="4" Margin="0,0,6,0">
+                            <TextBlock FontSize="13" Text="{x:Bind ViewModel.YtDlpLabel, Mode=OneWay}" />
+                            <TextBlock FontSize="13" Foreground="{StaticResource TextSecondaryBrush}"
+                                       Text="{x:Bind ViewModel.YtDlpVersion, Mode=OneWay}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="4" Margin="6,0,0,0">
+                            <TextBlock FontSize="13" Text="{x:Bind ViewModel.FfmpegLabel, Mode=OneWay}" />
+                            <!-- La version FFmpeg est longue : elle se replie sur
+                                plusieurs lignes au lieu d'être tronquée. -->
+                            <TextBlock FontSize="13" Foreground="{StaticResource TextSecondaryBrush}"
+                                       Text="{x:Bind ViewModel.FfmpegVersion, Mode=OneWay}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Text="{x:Bind ViewModel.ComponentMessage, Mode=OneWay}" FontSize="13"
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               Visibility="{x:Bind ViewModel.HasComponentMessage, Mode=OneWay, FallbackValue=Collapsed}" />
+                    <TextBlock Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" FontSize="13"
+                               Foreground="{StaticResource DangerBrush}" TextWrapping="Wrap"
+                               Visibility="{x:Bind ViewModel.HasError, Mode=OneWay, FallbackValue=Collapsed}" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Style="{StaticResource SubtleButtonStyle}"
+                                Content="{x:Bind ViewModel.CheckUpdatesLabel, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.CheckUpdatesCommand}" />
+                        <Button Style="{StaticResource SubtleButtonStyle}"
+                                Content="{x:Bind ViewModel.UpdateLabel, Mode=OneWay}"
+                                IsEnabled="{x:Bind ViewModel.UpdateAvailable, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.UpdateCommand}" />
+                        <Button Style="{StaticResource SubtleButtonStyle}"
+                                Content="{x:Bind ViewModel.DiagnosticsLabel, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.DiagnosticsCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Enregistrement -->
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Left"
+                        Content="{x:Bind ViewModel.SaveLabel, Mode=OneWay}"
+                        Command="{x:Bind ViewModel.SaveCommand}" />
+                <TextBlock VerticalAlignment="Center" FontSize="13"
+                           Foreground="{StaticResource SuccessBrush}"
+                           Text="{x:Bind ViewModel.StatusMessageText, Mode=OneWay}"
+                           Visibility="{x:Bind ViewModel.HasStatusText, Mode=OneWay, FallbackValue=Collapsed}" />
+            </StackPanel>
+
+        </StackPanel>
+    </ScrollView>
+</Page>

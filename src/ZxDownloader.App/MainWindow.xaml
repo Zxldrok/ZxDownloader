@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="ZxDownloader.App.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="ZX Downloader">
+
+    <Grid x:Name="RootGrid" Background="{StaticResource BackgroundBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="48" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Barre de titre personnalisée : logo émeraude à gauche, les boutons
+             de fenêtre du système se superposent à droite (chrome étendu posé
+             dans le code-behind). Le fond noir se fond dans la fenêtre. -->
+        <Grid Grid.Row="0" Padding="16,0,0,0">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <TextBlock Text="ZX" FontSize="15" FontWeight="Bold"
+                           Foreground="{StaticResource AccentBrush}" />
+                <TextBlock Text="Downloader" FontSize="13"
+                           Foreground="{StaticResource TextSecondaryBrush}"
+                           VerticalAlignment="Center" />
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="200" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Barre latérale : même noir que le fond, séparée par une bordure
+                 subtile ; les entrées sont des pilules (sélection posée par le
+                 code-behind), le bandeau de statut vient s'accrocher en bas. -->
+            <Border x:Name="SidebarBorder" Background="{StaticResource BackgroundBrush}"
+                    BorderBrush="{StaticResource BorderBrushSubtle}"
+                    BorderThickness="0,0,1,0">
+                <Grid>
+                    <StackPanel Margin="10,10,10,12" Spacing="2">
+                        <Button x:Name="NavDownload" Style="{StaticResource SidebarItemStyle}"
+                                Tag="&#xE896;" Click="OnNavClicked" />
+                        <Button x:Name="NavQueue" Style="{StaticResource SidebarItemStyle}"
+                                Tag="&#xF2C7;" Click="OnNavClicked" />
+                        <Button x:Name="NavHistory" Style="{StaticResource SidebarItemStyle}"
+                                Tag="&#xF106;" Click="OnNavClicked" />
+                        <Button x:Name="NavSettings" Style="{StaticResource SidebarItemStyle}"
+                                Tag="&#xE713;" Click="OnNavClicked" />
+                    </StackPanel>
+
+                    <!-- Bandeau de notification (fin des téléchargements), en bas
+                         de la barre latérale à la manière d'un statut d'app. -->
+                    <TextBlock x:Name="NotificationBanner" VerticalAlignment="Bottom"
+                               Margin="14,0,14,14" FontSize="12"
+                               Foreground="{StaticResource SuccessBrush}"
+                               TextWrapping="Wrap" MaxLines="3"
+                               Visibility="Collapsed" />
+                </Grid>
+            </Border>
+
+            <Frame x:Name="ContentFrame" Grid.Column="1" Margin="0,0,0,0" />
+        </Grid>
+    </Grid>
+</Window>

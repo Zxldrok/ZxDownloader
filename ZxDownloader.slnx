@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ZxDownloader.App/ZxDownloader.App.csproj">
+      <Platform Project="x64" />
+    </Project>
+    <Project Path="src/ZxDownloader.Core/ZxDownloader.Core.csproj" />
+    <Project Path="src/ZxDownloader.DownloadEngine/ZxDownloader.DownloadEngine.csproj" />
+    <Project Path="src/ZxDownloader.MediaEngine/ZxDownloader.MediaEngine.csproj" />
+    <Project Path="src/ZxDownloader.Persistence/ZxDownloader.Persistence.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ZxDownloader.Tests/ZxDownloader.Tests.csproj" />
+  </Folder>
+</Solution>
