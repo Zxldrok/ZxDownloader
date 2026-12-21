@@ -105,7 +105,7 @@ Tous les paramètres sont persistés dans `%LOCALAPPDATA%\ZXDownloader\settings.
   - **yt-dlp** : téléchargement, analyse, playlists
   - **FFmpeg/ffprobe** : conversion, extraction audio, sondage média
 - **Persistance** : SQLite (history.db, settings.db)
-- **Tests** : 59 tests (55 unitaires + 4 intégration avec réseau réel)
+- **Tests** : 70 tests (66 unitaires + 4 intégration avec réseau réel)
 
 Voir `docs/TECHNIQUE.md` pour les détails d'implémentation.
 

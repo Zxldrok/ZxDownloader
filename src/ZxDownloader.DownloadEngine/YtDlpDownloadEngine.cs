@@ -170,7 +170,14 @@ public sealed class YtDlpDownloadEngine : IDownloadEngine
                     Title = entry.TryGetProperty("title", out var et) ? et.GetString() : null,
                     DurationSeconds = entry.TryGetProperty("duration", out var ed) && ed.ValueKind == JsonValueKind.Number ? ed.GetInt64() : null,
                     ThumbnailUrl = string.IsNullOrWhiteSpace(itemThumb) ? null : itemThumb,
-                    Url = entry.TryGetProperty("url", out var eu) ? eu.GetString() ?? url : url,
+                    // Un champ « url » absent, vide ou non texte (certains
+                    // extracteurs, entrées « album »…) ne doit pas hériter de
+                    // l'URL de la liste entière : le ViewModel ignore ces
+                    // éléments au moment de la mise en file (avec un message),
+                    // plutôt que de télécharger N fois la même liste.
+                    Url = entry.TryGetProperty("url", out var eu) && eu.ValueKind == JsonValueKind.String
+                        ? (eu.GetString() ?? string.Empty)
+                        : string.Empty,
                 });
             }
         }
@@ -273,6 +280,10 @@ public sealed class YtDlpDownloadEngine : IDownloadEngine
 
         string? lastDestination = null;
         string? lastMergedInto = null;
+        // Instant de départ du processus : ancre de la fenêtre des replis de
+        // détection du fichier produit quand la tâche n'expose pas son heure
+        // de démarrage (plus précis que « il y a une minute »).
+        var runStartUtc = DateTime.UtcNow.AddSeconds(-2);
 
         var result = await _runner.RunAsync(
             executable,
@@ -303,14 +314,24 @@ public sealed class YtDlpDownloadEngine : IDownloadEngine
                 technical);
         }
 
+        // Un produit doit exister ET contenir des données : un stub vide (fusion
+        // interrompue, écriture manquée) ne doit pas passer pour un succès.
+        static bool ExistsNonEmpty(string? path) =>
+            path is not null && File.Exists(path) && new FileInfo(path).Length > 0;
+
         var outputPath = lastMergedInto ?? lastDestination;
-        if (outputPath is null || !File.Exists(outputPath))
+        if (!ExistsNonEmpty(outputPath))
         {
             // Repli 1 : fichier le plus récent dans le dossier de destination,
-            // produit depuis le début de la tâche.
+            // produit depuis le début de la tâche — hors fichiers temporaires
+            // du moteur (.part, .ytdl, .tmp) : dans un dossier partagé, le
+            // fichier incomplet d'un téléchargement concurrent ne doit pas
+            // être retenu comme « produit » par cette tâche.
+            var windowStart = task.StartedAtUtc ?? runStartUtc;
             var newest = Directory.EnumerateFiles(destination)
                 .Select(f => new FileInfo(f))
-                .Where(f => f.LastWriteTimeUtc >= (task.StartedAtUtc ?? DateTime.UtcNow.AddMinutes(-1)))
+                // Revue Phase 2 : un stub 0 octet ne doit pas masquer un artefact valide.
+                .Where(f => f.LastWriteTimeUtc >= windowStart && !IsTemporaryArtifact(f) && f.Length > 0)
                 .OrderByDescending(f => f.LastWriteTimeUtc)
                 .FirstOrDefault();
             outputPath = newest?.FullName;
@@ -325,14 +346,21 @@ public sealed class YtDlpDownloadEngine : IDownloadEngine
                 if (sourceId is not null)
                 {
                     outputPath = Directory.EnumerateFiles(destination)
-                        .Where(f => Path.GetFileNameWithoutExtension(f).Contains(sourceId, StringComparison.OrdinalIgnoreCase))
-                        .OrderByDescending(f => File.GetLastWriteTime(f))
-                        .FirstOrDefault();
+                        .Select(f => new FileInfo(f))
+                        // Revue Phase 2 : même exigence de contenu que le repli 1 —
+                        // un stub 0 octet ne doit pas masquer un artefact valide.
+                        .Where(f => !IsTemporaryArtifact(f) && f.Length > 0 &&
+                                    Path.GetFileNameWithoutExtension(f.FullName).Contains(sourceId, StringComparison.OrdinalIgnoreCase))
+                        .OrderByDescending(f => f.LastWriteTimeUtc)
+                        .FirstOrDefault()?.FullName; // la séquence est en FileInfo : on retourne le chemin
                 }
             }
         }
 
-        if (outputPath is null || !File.Exists(outputPath))
+        // Le test explicite « is null » garde l'analyse de flux du compilateur
+        // (ExistsNonEmpty, en tant que fonction locale, ne lui suffit pas pour
+        // démontrer que outputPath est non-null au retour).
+        if (outputPath is null || !ExistsNonEmpty(outputPath))
             throw new EngineException("Le fichier téléchargé est introuvable après exécution du moteur.", "Aucun fichier produit détecté.");
 
         _logger.LogInformation("Téléchargement terminé : {Path}", outputPath);
@@ -348,6 +376,13 @@ public sealed class YtDlpDownloadEngine : IDownloadEngine
         var match = Regex.Match(url, @"(?:v=|youtu\.be/|/videos/|embed/)([A-Za-z0-9_-]{5,})");
         return match.Success ? match.Groups[1].Value : null;
     }
+
+    /// <summary>Suffixes des fichiers temporaires/incomplets de yt-dlp et des
+    /// fusions FFmpeg : jamais un produit final. Sans ce filtre, les replis de
+    /// détection pouvaient retenir le « .part » d'un téléchargement concurrent
+    /// (même dossier de destination) comme fichier final de cette tâche.</summary>
+    private static bool IsTemporaryArtifact(FileInfo file) =>
+        file.Extension.ToLowerInvariant() is ".part" or ".ytdl" or ".tmp" or ".temp";
 
     private static FormatChoice ParseChoice(DownloadTask task) =>
         task.SelectedFormatLabel switch

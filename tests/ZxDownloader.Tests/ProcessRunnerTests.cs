@@ -82,4 +82,26 @@ public class ProcessRunnerTests
         Assert.False(result.Success);
         Assert.Equal(-1, result.ExitCode);
     }
+
+    [Fact]
+    public async Task VerboseOutput_IsCapped_WithExplicitMarker()
+    {
+        // Processus bavard : 200 lignes de ~60 caractères (≈ 12 Ko) contre un
+        // plafond de 512 octets. Le buffer doit rester borné, le marqueur
+        // explicite doit apparaître, et le callback doit voir toutes les lignes
+        // (la progression ne doit pas être coupée par le plafond).
+        var runner = new ProcessRunner(NullLogger<ProcessRunner>.Instance, maxStreamBytes: 512);
+        var received = new List<string>();
+
+        var result = await runner.RunAsync(
+            "cmd.exe",
+            ["/c", "for /L %i in (1,1,200) do @echo ligne0123456789012345678901234567890123456789012"],
+            onStdOutLine: received.Add,
+            timeout: TimeSpan.FromSeconds(30));
+
+        Assert.True(result.Success);
+        Assert.Contains("tronqué", result.StandardOutput);
+        Assert.True(result.StandardOutput.Length < 4096, "Le buffer de sortie doit rester sous le plafond.");
+        Assert.Equal(200, received.Count); // toutes les lignes ont été relayées
+    }
 }

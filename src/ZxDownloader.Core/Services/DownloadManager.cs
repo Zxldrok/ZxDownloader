@@ -189,6 +189,15 @@ public sealed class DownloadManager : IDisposable
 
         try
         {
+            // Ré-contrôle du suivi après l'attente de permission : la tâche peut
+            // avoir été retirée pendant la file (une tâche EnAttente est
+            // retirables) — sans ce garde, un worker qui vient d'obtenir sa
+            // permission téléchargerait une tâche déjà supprimée.
+            lock (_gate)
+            {
+                if (!_tasks.ContainsKey(taskId)) return;
+            }
+
             await ExecuteAsync(state).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
@@ -200,12 +209,17 @@ public sealed class DownloadManager : IDisposable
             _logger.LogError(ex, "Erreur inattendue sur la tâche {TaskId} ({Title})", taskId, state.Task.Title);
             lock (_gate)
             {
-                state.Task.Status = DownloadStatus.Echoue;
-                // Un message d'exception vide ne doit pas afficher « Erreur interne : »
-                // nu : on retombe sur le type de l'exception pour que l'utilisateur
-                // (et le log) aient une piste exploitable.
-                var detail = string.IsNullOrWhiteSpace(ex.Message) ? $"{ex.GetType().Name} ({ex.GetType().FullName})" : ex.Message;
-                state.Task.ErrorMessage = $"Erreur interne : {detail}";
+                // Garde « retirée » : une tâche supprimée pendant son exécution ne
+                // doit pas voir son état réécrit — sa ligne ne doit pas ressusciter.
+                if (_tasks.ContainsKey(state.Task.Id))
+                {
+                    state.Task.Status = DownloadStatus.Echoue;
+                    // Un message d'exception vide ne doit pas afficher « Erreur interne : »
+                    // nu : on retombe sur le type de l'exception pour que l'utilisateur
+                    // (et le log) aient une piste exploitable.
+                    var detail = string.IsNullOrWhiteSpace(ex.Message) ? $"{ex.GetType().Name} ({ex.GetType().FullName})" : ex.Message;
+                    state.Task.ErrorMessage = $"Erreur interne : {detail}";
+                }
             }
             // Si la tâche a été retirée pendant son exécution, on ne relaie ni
             // la persistance ni l'événement : la ligne ne doit pas ressusciter.
@@ -230,92 +244,131 @@ public sealed class DownloadManager : IDisposable
         task.StartedAtUtc = DateTime.UtcNow;
         var cts = new CancellationTokenSource();
 
-        // Contrôle d'état + transfert de propriété sous le même verrou :
-        // une annulation ou reprise survenant entre deux workers ne peut
-        // ni être perdue ni écrasée (atomicité du transfert).
+        // Contrôle d'état + suivi + transfert de propriété sous le même verrou :
+        // une annulation, un retrait ou une reprise survenant entre deux workers
+        // ne peut ni être perdu ni écrasé (atomicité du transfert). Le statut
+        // « Téléchargement » est posé ici pour la même raison : entre deux
+        // verrous, une annulation tardive pourrait être écrasée par la transition.
         bool proceed;
         lock (_gate)
         {
-            proceed = task.Status is not (DownloadStatus.Annule or DownloadStatus.Echoue or DownloadStatus.Termine);
+            proceed = _tasks.ContainsKey(task.Id) &&
+                      task.Status is not (DownloadStatus.Annule or DownloadStatus.Echoue or DownloadStatus.Termine);
             if (proceed)
+            {
                 state.Cts = cts;
+                // Statut posé atomiquement avec le transfert de propriété pour
+                // tous les types : la conversion prend « Conversion » ici aussi
+                // (avant, une conversion restait « EnAttente », ce qui bloquait
+                // son garde anti-périmée et pouvait figer l'état — revue Phase 2).
+                task.Status = task.Kind == TaskKind.Conversion
+                    ? DownloadStatus.Conversion
+                    : DownloadStatus.Telechargement;
+            }
         }
         if (!proceed)
+        {
+            // Tâche retirée ou terminal avant le démarrage du worker : le CTS
+            // n'a jamais été attribué, on le libère immédiatement.
+            cts.Dispose();
             return;
-
-        if (task.Kind == TaskKind.Conversion)
-        {
-            await ExecuteConversionAsync(state, cts).ConfigureAwait(false);
         }
-        else
-        {
-            lock (_gate)
-            {
-                task.Status = DownloadStatus.Telechargement;
-            }
-            await SafeSaveAsync(task).ConfigureAwait(false);
-            RaiseTaskUpdated(task);
 
-            try
+        try
+        {
+            if (task.Kind == TaskKind.Conversion)
             {
-                var filePath = await _engine.DownloadAsync(task, cts.Token).ConfigureAwait(false);
-                lock (_gate)
-                {
-                    task.OutputFilePath = filePath;
-                    task.Status = DownloadStatus.Termine;
-                    task.CompletedAtUtc = DateTime.UtcNow;
-                    task.ProgressPercent = 100;
-                }
+                await ExecuteConversionAsync(state, cts).ConfigureAwait(false);
             }
-            catch (OperationCanceledException)
+            else
             {
-                // Pause ou annulation explicite : yt-dlp a conservé le fichier partiel
-                // et la reprise sera possible.
-                // Garde anti-périmée sous verrou : on n'écrit l'état d'annulation
-                // que si ce worker possède encore la tâche ET que la tâche n'est
-                // pas déjà replanifiée (EnAttente = reprise en cours : le nouveau
-                // worker gère l'état, sinon on écrirait Annule par-dessus sa reprise).
-                lock (_gate)
+                await SafeSaveAsync(task).ConfigureAwait(false);
+                RaiseTaskUpdated(task);
+
+                try
                 {
-                    if (ReferenceEquals(state.Cts, cts) && task.Status != DownloadStatus.EnAttente)
-                        task.Status = task.Status == DownloadStatus.Pause ? DownloadStatus.Pause : DownloadStatus.Annule;
-                }
-            }
-            catch (Exception ex)
-            {
-                lock (_gate)
-                {
-                    // Garde anti-périmée (même logique que le chemin d'annulation
-                    // ci-dessus) : après une pause→reprise, l'ancien worker peut
-                    // sortir sur une exception non-annulation et écraser le statut
-                    // du nouveau worker par « Echoue ». On n'écrit que si ce worker
-                    // possède encore la tâche et qu'elle n'est pas replanifiée.
-                    if (ReferenceEquals(state.Cts, cts) && task.Status != DownloadStatus.EnAttente)
+                    var filePath = await _engine.DownloadAsync(task, cts.Token).ConfigureAwait(false);
+                    lock (_gate)
                     {
-                        task.Status = DownloadStatus.Echoue;
-                        // Un COMException/WinRT peut porter un message vide : on garantit
-                        // toujours un détail lisible dans l'UI.
-                        task.ErrorMessage = string.IsNullOrWhiteSpace(ex.Message)
-                            ? $"{ex.GetType().Name} ({ex.GetType().FullName})"
-                            : ex.Message;
+                        // Garde anti-périmée (revue Phase 2) : un succès tardif du
+                        // moteur pour un worker dépassé (annulation, pause ou reprise
+                        // en cours) ne doit pas écraser l'état courant. Les statuts
+                        // autorisés sont les états « actifs » ; le statut normal à ce
+                        // point est « Téléchargement », la garde passe donc normalement.
+                        if (ReferenceEquals(state.Cts, cts) &&
+                            task.Status is DownloadStatus.Analyse or DownloadStatus.Telechargement
+                                or DownloadStatus.Fusion or DownloadStatus.Conversion)
+                        {
+                            task.OutputFilePath = filePath;
+                            task.Status = DownloadStatus.Termine;
+                            task.CompletedAtUtc = DateTime.UtcNow;
+                            task.ProgressPercent = 100;
+                        }
                     }
                 }
-                // Le détail technique (code de sortie, stderr tronqué) voyage dans
-                // ProprieteTechnique pour EngineException : on le journalise aussi.
-                _logger.LogWarning(ex, "Échec du téléchargement {Url} ({Technical})", task.SourceUrl,
-                    (ex as EngineException)?.ProprieteTechnique);
+                catch (OperationCanceledException)
+                {
+                    // Pause ou annulation explicite : yt-dlp a conservé le fichier partiel
+                    // et la reprise sera possible.
+                    // Garde anti-périmée sous verrou : on n'écrit l'état d'annulation
+                    // que si ce worker possède encore la tâche ET que la tâche n'est
+                    // pas déjà replanifiée (EnAttente = reprise en cours : le nouveau
+                    // worker gère l'état, sinon on écrirait Annule par-dessus sa reprise).
+                    lock (_gate)
+                    {
+                        if (ReferenceEquals(state.Cts, cts) && task.Status != DownloadStatus.EnAttente)
+                            task.Status = task.Status == DownloadStatus.Pause ? DownloadStatus.Pause : DownloadStatus.Annule;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    lock (_gate)
+                    {
+                        // Garde anti-périmée (même logique que le chemin d'annulation
+                        // ci-dessus) : après une pause→reprise, l'ancien worker peut
+                        // sortir sur une exception non-annulation et écraser le statut
+                        // du nouveau worker par « Echoue ». On n'écrit que si ce worker
+                        // possède encore la tâche et qu'elle n'est pas replanifiée.
+                        if (ReferenceEquals(state.Cts, cts) && task.Status != DownloadStatus.EnAttente)
+                        {
+                            task.Status = DownloadStatus.Echoue;
+                            // Un COMException/WinRT peut porter un message vide : on garantit
+                            // toujours un détail lisible dans l'UI.
+                            task.ErrorMessage = string.IsNullOrWhiteSpace(ex.Message)
+                                ? $"{ex.GetType().Name} ({ex.GetType().FullName})"
+                                : ex.Message;
+                        }
+                    }
+                    // Le détail technique (code de sortie, stderr tronqué) voyage dans
+                    // ProprieteTechnique pour EngineException : on le journalise aussi.
+                    _logger.LogWarning(ex, "Échec du téléchargement {Url} ({Technical})", task.SourceUrl,
+                        (ex as EngineException)?.ProprieteTechnique);
+                }
+            }
+
+            // Garde « retirée » : si l'utilisateur a supprimé la tâche pendant son
+            // exécution, on ne persiste ni ne relaie son état final — sinon la ligne
+            // réapparaîtrait dans la file et l'enregistrement d'historique ressusciterait.
+            bool stillTracked;
+            lock (_gate) stillTracked = _tasks.ContainsKey(task.Id);
+            if (stillTracked)
+            {
+                await SafeSaveAsync(task).ConfigureAwait(false);
+                RaiseTaskUpdated(task);
             }
         }
-
-        // Garde « retirée » : si l'utilisateur a supprimé la tâche pendant son
-        // exécution, on ne persiste ni ne relaie son état final — sinon la ligne
-        // réapparaîtrait dans la file et l'enregistrement d'historique ressusciterait.
-        bool stillTracked;
-        lock (_gate) stillTracked = _tasks.ContainsKey(task.Id);
-        if (stillTracked)
+        finally
         {
-            await SafeSaveAsync(task).ConfigureAwait(false);
-            RaiseTaskUpdated(task);
+            // Cycle de vie du CTS : détachement sous verrou (seulement si ce worker
+            // le possède encore) puis libération. Sans ce détachement, Pause /
+            // Cancel / Dispose pourraient voir un CTS périmé, et chaque
+            // téléchargement laisserait un objet en mémoire.
+            lock (_gate)
+            {
+                if (ReferenceEquals(state.Cts, cts))
+                    state.Cts = null;
+            }
+            cts.Dispose();
         }
     }
 
@@ -344,15 +397,28 @@ public sealed class DownloadManager : IDisposable
         {
             lock (_gate)
             {
-                task.Status = DownloadStatus.Echoue;
-                task.ErrorMessage = "Conversion impossible : FFmpeg introuvable ou fichier source manquant.";
+                // Garde anti-périmée : si la tâche a été annulée ou reprise depuis,
+                // ce worker ne doit pas écraser son état.
+                if (ReferenceEquals(state.Cts, cts) && task.Status != DownloadStatus.EnAttente)
+                {
+                    task.Status = DownloadStatus.Echoue;
+                    task.ErrorMessage = "Conversion impossible : FFmpeg introuvable ou fichier source manquant.";
+                }
             }
             return;
         }
 
         lock (_gate)
         {
-            task.Status = DownloadStatus.Conversion;
+            // Confirmation sous verrou du statut « Conversion » (déjà posé
+            // atomiquement au transfert de propriété) : on ne l'écrase pas si la
+            // tâche a été annulée, mise en pause ou replanifiée entre-temps
+            // (fenêtre étroite signalée par la revue Phase 2). Le token, déjà
+            // annulé dans ces cas, arrêtera ConvertAsync juste après.
+            if (ReferenceEquals(state.Cts, cts) &&
+                task.Status is DownloadStatus.Analyse or DownloadStatus.Telechargement
+                    or DownloadStatus.Fusion or DownloadStatus.Conversion)
+                task.Status = DownloadStatus.Conversion;
         }
         await SafeSaveAsync(task).ConfigureAwait(false);
         RaiseTaskUpdated(task);
@@ -365,10 +431,17 @@ public sealed class DownloadManager : IDisposable
                 .ConfigureAwait(false);
             lock (_gate)
             {
-                task.OutputFilePath = outputPath;
-                task.Status = DownloadStatus.Termine;
-                task.CompletedAtUtc = DateTime.UtcNow;
-                task.ProgressPercent = 100;
+                // Garde anti-périmée (même logique que le chemin téléchargement) :
+                // un succès tardif d'un worker dépassé ne doit pas écraser l'état.
+                if (ReferenceEquals(state.Cts, cts) &&
+                    task.Status is DownloadStatus.Analyse or DownloadStatus.Telechargement
+                        or DownloadStatus.Fusion or DownloadStatus.Conversion)
+                {
+                    task.OutputFilePath = outputPath;
+                    task.Status = DownloadStatus.Termine;
+                    task.CompletedAtUtc = DateTime.UtcNow;
+                    task.ProgressPercent = 100;
+                }
             }
         }
         catch (OperationCanceledException)
@@ -385,8 +458,20 @@ public sealed class DownloadManager : IDisposable
         {
             lock (_gate)
             {
-                task.Status = DownloadStatus.Echoue;
-                task.ErrorMessage = ex.Message;
+                // Garde anti-périmée (même logique que les chemins d'échec et
+                // d'annulation du téléchargement ci-dessus) : après une pause→reprise,
+                // l'ancien worker peut sortir sur une exception et écraser le statut
+                // du nouveau worker par « Echoue ». On n'écrit que si ce worker
+                // possède encore la tâche et qu'elle n'est pas replanifiée.
+                if (ReferenceEquals(state.Cts, cts) && task.Status != DownloadStatus.EnAttente)
+                {
+                    task.Status = DownloadStatus.Echoue;
+                    // Un message d'exception vide ne doit pas afficher « Echoue » nu :
+                    // on retombe sur le type de l'exception pour une piste exploitable.
+                    task.ErrorMessage = string.IsNullOrWhiteSpace(ex.Message)
+                        ? $"{ex.GetType().Name} ({ex.GetType().FullName})"
+                        : ex.Message;
+                }
             }
             _logger.LogWarning(ex, "Échec de la conversion de {File}", task.OutputFilePath);
         }
@@ -432,12 +517,17 @@ public sealed class DownloadManager : IDisposable
         return true;
     }
 
-    /// <summary>Annulation : interrompt le téléchargement en cours.</summary>
+    /// <summary>Annulation : interrompt le téléchargement en cours. Une tâche
+    /// déjà terminée n'est pas annulable : son état terminal (historique, fichier
+    /// produit) ne doit pas être réécrit par une annulation tardive.</summary>
     public async Task<bool> CancelAsync(Guid taskId)
     {
         lock (_gate)
         {
             if (!_tasks.TryGetValue(taskId, out var state)) return false;
+            // Garde « terminée » : annuler une tâche achevée corromprait son
+            // historique (un téléchargement réussi ne peut pas devenir « Annulé »).
+            if (state.Task.Status == DownloadStatus.Termine) return false;
             state.Task.Status = DownloadStatus.Annule;
             state.Cts?.Cancel();
         }
@@ -510,10 +600,30 @@ public sealed class DownloadManager : IDisposable
 
     public void Dispose()
     {
+        List<CancellationTokenSource> toDispose = [];
         lock (_gate)
         {
+            // Détachement du handler moteur : le moteur survit au gestionnaire ;
+            // sans ce detach, chaque DownloadManager référencerait l'événement du
+            // moteur (fuite sur un cycle de création/destruction).
+            _engine.Progress -= OnEngineProgress;
+            // Annulation des workers en cours : le CTS de chaque tâche est détaché
+            // ici puis libéré hors verrou (le finally du worker ne touchera plus
+            // les tâches vidées de l'index).
             foreach (var state in _tasks.Values)
-                state.Cts?.Cancel();
+            {
+                var cts = state.Cts;
+                state.Cts = null;
+                if (cts is not null) toDispose.Add(cts);
+            }
+            _tasks.Clear();
+        }
+        foreach (var cts in toDispose)
+        {
+            // Annulation avant libération ; un CTS déjà libéré par le finally du
+            // worker ignore simplement le second appel.
+            try { cts.Cancel(); } catch (ObjectDisposedException) { }
+            cts.Dispose();
         }
     }
 }

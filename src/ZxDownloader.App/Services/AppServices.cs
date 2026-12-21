@@ -49,6 +49,10 @@ public sealed class AppServices
         Directory.CreateDirectory(ComponentsFolder);
 
         Logger = new FileLogger(Path.Combine(LogFolder, $"zx-downloader-{DateTime.UtcNow:yyyyMMdd}.log"));
+        // Purge au démarrage : les fichiers journaux plus vieux que la rétention
+        // (30 jours) sont supprimés — sinon le dossier logs s'accumule
+        // indéfiniment. Un fichier verrouillé par une autre instance est ignoré.
+        Logger.PurgeOldLogs();
         // Le journal file est désormais branché sur tous les services : un
         // NullLogger avalait silencieusement les erreurs des moteurs et du
         // gestionnaire de file (échecs « invisibles » dans les logs).

@@ -314,8 +314,21 @@ public sealed partial class DownloadViewModel : ObservableObject
                 ErrorMessage = Loc.Get("no_items_selected");
                 return;
             }
-            foreach (var item in selected)
+            // Éléments sans URL exploitable (certains extracteurs, entrées
+            // « album », éléments de liste en mode flat) : les mettre en file
+            // reviendrait à re-télécharger la liste entière N fois, ou à faire
+            // échouer le moteur. On les exclut et on le signale.
+            var skipped = selected.Count(t => string.IsNullOrWhiteSpace(t.Url));
+            var enqueued = selected.Where(t => !string.IsNullOrWhiteSpace(t.Url)).ToList();
+            if (enqueued.Count == 0)
+            {
+                ErrorMessage = Loc.Get("playlist_items_without_url");
+                return;
+            }
+            foreach (var item in enqueued)
                 targets.Add((item.Url, item.Title));
+            if (skipped > 0)
+                ErrorMessage = string.Format(Loc.Get("playlist_items_skipped_no_url"), skipped);
         }
         else
         {

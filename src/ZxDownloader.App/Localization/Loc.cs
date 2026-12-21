@@ -53,6 +53,8 @@ public static class Loc
         ["playlist_items"] = "éléments",
         ["select_all"] = "Tout sélectionner",
         ["no_items_selected"] = "Aucun élément sélectionné.",
+        ["playlist_items_without_url"] = "Aucun élément de la liste ne dispose d'une URL exploitable. Rien n'a été mis en file d'attente.",
+        ["playlist_items_skipped_no_url"] = "{0} élément(s) de la liste n'ont pas d'URL exploitable et ont été ignorés.",
 
         ["kind_video"] = "Vidéo",
         ["kind_audio"] = "Audio",
@@ -168,6 +170,8 @@ public static class Loc
         ["playlist_items"] = "items",
         ["select_all"] = "Select all",
         ["no_items_selected"] = "No item selected.",
+        ["playlist_items_without_url"] = "No playlist item has a usable URL. Nothing was queued.",
+        ["playlist_items_skipped_no_url"] = "{0} playlist item(s) had no usable URL and were skipped.",
 
         ["kind_video"] = "Video",
         ["kind_audio"] = "Audio",

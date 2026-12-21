@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging.Abstractions;
 using ZxDownloader.Core;
 using ZxDownloader.Core.Models;
@@ -14,6 +15,11 @@ internal sealed class FakeDownloadEngine : IDownloadEngine
     public Func<CancellationToken, Task<string>> Behavior { get; set; } =
         ct => Task.FromResult(@"C:\fake\file.mp4");
 
+    /// <summary>Nombre d'appels DownloadAsync par tâche : prouve qu'une tâche
+    /// retirée n'a jamais atteint le moteur, même si un worker avait déjà obtenu
+    /// une permission de la file de concurrence.</summary>
+    public ConcurrentDictionary<Guid, int> CallsByTask { get; } = new();
+
     public string? ResolveExecutablePath() => @"C:\fake\yt-dlp.exe";
     public Task<string?> GetVersionAsync(CancellationToken ct = default) => Task.FromResult<string?>("0.0.0-test");
     public Task<MediaInfo> AnalyzeAsync(string url, CancellationToken ct = default) =>
@@ -22,6 +28,7 @@ internal sealed class FakeDownloadEngine : IDownloadEngine
 
     public async Task<string> DownloadAsync(DownloadTask task, CancellationToken ct = default)
     {
+        CallsByTask.AddOrUpdate(task.Id, 1, (_, n) => n + 1);
         Progress?.Invoke(this, new ProgressUpdate { TaskId = task.Id, Percent = 50 });
         return await Behavior(ct).ConfigureAwait(false);
     }
@@ -165,6 +172,86 @@ public class DownloadManagerTests
         Assert.True(manager.RetryAsync(task.Id));
         await WaitUntilAsync(() => task.Status == DownloadStatus.Termine, TimeSpan.FromSeconds(5));
         Assert.Equal(1, task.RetryCount);
+    }
+
+    [Fact]
+    public async Task RemoveWhileQueued_NeverStartsDownload()
+    {
+        var engine = new FakeDownloadEngine();
+        var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseA = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        engine.Behavior = ct =>
+        {
+            started.TrySetResult(true);
+            return releaseA.Task; // A reste bloqué jusqu'à la libération
+        };
+
+        var manager = new DownloadManager(engine, new FakeRepository(), NullLogger<DownloadManager>.Instance);
+        manager.MaxConcurrent = 1; // A occupe le seul worker ; B attend dans la file
+
+        var a = NewTask();
+        await manager.EnqueueAsync(a);
+        await started.Task;
+
+        var b = NewTask();
+        await manager.EnqueueAsync(b); // en file : la permission est occupée
+        Assert.True(manager.Remove(b.Id)); // une tâche EnAttente est retirables
+
+        // C : une fois A libéré, la file doit se vider proprement ; B ne doit
+        // jamais avoir été téléchargé (ré-contrôle du suivi après l'attente de
+        // permission — sinon un worker qui vient d'obtenir sa permission
+        // téléchargerait une tâche déjà supprimée).
+        var c = NewTask();
+        await manager.EnqueueAsync(c);
+        releaseA.TrySetResult(@"C:\fake\a.mp4");
+
+        await WaitUntilAsync(() => c.Status == DownloadStatus.Termine, TimeSpan.FromSeconds(5));
+        Assert.False(engine.CallsByTask.ContainsKey(b.Id));
+        Assert.Equal(DownloadStatus.EnAttente, b.Status); // la tâche retirée est laissée intacte
+    }
+
+    [Fact]
+    public async Task Cancel_CompletedTask_IsRefused()
+    {
+        var manager = new DownloadManager(new FakeDownloadEngine(), new FakeRepository(), NullLogger<DownloadManager>.Instance);
+        var task = NewTask();
+        await manager.EnqueueAsync(task);
+        await WaitUntilAsync(() => task.Status == DownloadStatus.Termine, TimeSpan.FromSeconds(5));
+
+        // Une tâche terminée n'est pas annulable : son historique (et son fichier)
+        // ne doit pas être réécrit par une annulation tardive.
+        Assert.False(await manager.CancelAsync(task.Id));
+        Assert.Equal(DownloadStatus.Termine, task.Status);
+    }
+
+    [Fact]
+    public async Task Dispose_CancelsRunningWorker_AndIsIdempotent()
+    {
+        var engine = new FakeDownloadEngine();
+        var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        engine.Behavior = ct =>
+        {
+            started.TrySetResult(true);
+            return HangAsync(ct);
+        };
+
+        static async Task<string> HangAsync(CancellationToken ct)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, ct).ConfigureAwait(false);
+            return "jamais";
+        }
+
+        var manager = new DownloadManager(engine, new FakeRepository(), NullLogger<DownloadManager>.Instance);
+        var task = NewTask();
+        await manager.EnqueueAsync(task);
+        await started.Task;
+
+        manager.Dispose(); // annule les workers en cours et vide la file
+        manager.Dispose(); // idempotent : pas d'exception sur un double appel
+
+        Assert.Empty(manager.ActiveTasks);
+        // Le worker annulé se déroule de lui-même : la suite ne doit pas se bloquer.
+        await Task.Delay(300);
     }
 
     private static DownloadTask NewTask() =>

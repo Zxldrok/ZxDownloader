@@ -9,7 +9,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="9.0.*" />
+    <!-- Version épinglée (audit Phase 2) : « 9.0.* » laissait le build flotter
+         selon le cache de restore ; 9.0.23 est la version déjà résolue localement. -->
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="9.0.23" />
   </ItemGroup>
 
 </Project>
