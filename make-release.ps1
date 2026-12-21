@@ -62,7 +62,9 @@ if (Get-Process -Id $proc.Id -ErrorAction SilentlyContinue) {
 Write-Host "5/5  Archivage…" -ForegroundColor Cyan
 $zip = Join-Path $root "release\ZxDownloader-win-x64.zip"
 if (Test-Path $zip) { Remove-Item $zip }
-$installer = Join-Path $root "release\installer.ps1"
+# Source suivie par git à la racine (release/ est ignoré : y stocker la source
+# du installer la ferait disparaître de la repo et du ZIP lors d'un clean).
+$installer = Join-Path $root "installer.ps1"
 $paths = if (Test-Path $installer) { @($out, $installer) } else { @($out) }
 Compress-Archive -Path $paths -DestinationPath $zip -CompressionLevel Optimal
 $size = [math]::Round((Get-Item $zip).Length / 1MB, 1)

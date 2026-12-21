@@ -26,6 +26,32 @@ public sealed class SqliteSettingsStore : ISettingsStore
             Mode = SqliteOpenMode.ReadWriteCreate,
         }.ToString();
 
+        try
+        {
+            // Quarantaine préventive : un fichier dont la signature n'est pas
+            // celle de SQLite est renommé AVANT toute ouverture — aucun handle
+            // n'est alors tenu sur lui et le renommage ne peut pas échouer sur
+            // un verrou.
+            if (!SqliteFileRecovery.HasValidSqliteHeader(databasePath))
+                SqliteFileRecovery.Quarantine(databasePath);
+
+            Initialize();
+        }
+        catch (SqliteException ex)
+        {
+            // Même politique que le dépôt d'historique : une base de paramètres
+            // corrompue ne doit pas empêcher le démarrage de l'application.
+            // Quarantaine du fichier (copie conservée) puis recréation d'une
+            // base vierge — les paramètres reviennent à leurs valeurs par
+            // défaut. Un échec de récupération est propagé (cas non récupérable).
+            _logger.LogError(ex, "Base de paramètres illisible ou corrompue : quarantaine puis recréation d'une base vierge.");
+            SqliteFileRecovery.Quarantine(databasePath);
+            Initialize();
+        }
+    }
+
+    private void Initialize()
+    {
         using var connection = new SqliteConnection(_connectionString);
         connection.Open();
         using var cmd = connection.CreateCommand();

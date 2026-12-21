@@ -46,6 +46,33 @@ public class SettingsStoreTests : IDisposable
         Assert.Single(_store.GetAll());
     }
 
+    [Fact]
+    public void CorruptedSettingsDatabase_IsQuarantinedAndRecreated()
+    {
+        var corruptPath = Path.Combine(Path.GetTempPath(), $"zxsettings_corrupt_{Guid.NewGuid():N}.db");
+        File.WriteAllBytes(corruptPath, Enumerable.Repeat((byte)0xCD, 4096).ToArray());
+
+        try
+        {
+            var store = new SqliteSettingsStore(corruptPath, NullLogger<SqliteSettingsStore>.Instance);
+
+            // Base vierge : les paramètres perdus retournent les valeurs par défaut.
+            Assert.Equal(string.Empty, store.GetValue("downloads.destination"));
+            store.SetValue("theme", "sombre");
+            Assert.Equal("sombre", store.GetValue("theme"));
+
+            var quarantined = Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(corruptPath) + ".corrupt-*");
+            Assert.Single(quarantined);
+        }
+        finally
+        {
+            foreach (var f in Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(corruptPath) + "*"))
+            {
+                try { File.Delete(f); } catch (IOException) { }
+            }
+        }
+    }
+
     public void Dispose()
     {
         try { File.Delete(_dbPath); }

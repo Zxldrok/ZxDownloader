@@ -153,6 +153,23 @@ public sealed class DownloadManager : IDisposable
         {
             if (_tasks.ContainsKey(task.Id))
                 throw new InvalidOperationException("Cette tâche est déjà dans la file d'attente.");
+
+            // Anti-conflit fichier : deux téléchargements de la même URL vers le
+            // même dossier écriraient simultanément le même fichier partiel.
+            // Seuls les téléchargements entrent en conflit (les conversions sont
+            // exclues : FFmpeg uniquifie ses sorties via BuildOutputPath), et
+            // seulement si la tâche existante n'est pas terminée — re-télécharger
+            // une URL déjà achevée, échouée ou annulée reste légitime.
+            bool conflict = task.Kind != TaskKind.Conversion && _tasks.Values.Any(s =>
+                s.Task.Id != task.Id &&
+                s.Task.Kind != TaskKind.Conversion &&
+                string.Equals(s.Task.SourceUrl, task.SourceUrl, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(s.Task.DestinationFolder, task.DestinationFolder, StringComparison.OrdinalIgnoreCase) &&
+                s.Task.Status is not (DownloadStatus.Termine or DownloadStatus.Echoue or DownloadStatus.Annule));
+            if (conflict)
+                throw new InvalidOperationException(
+                    "Cette URL est déjà en cours de téléchargement vers la même destination.");
+
             _tasks[task.Id] = new TaskState { Task = task };
         }
 
@@ -535,12 +552,25 @@ public sealed class DownloadManager : IDisposable
         return true;
     }
 
-    /// <summary>Retente une tâche échouée ou annulée.</summary>
+    /// <summary>Retente une tâche échouée ou annulée. Une tâche non suivie
+    /// (ligne d'historique après redémarrage) est rechargée du dépôt pour que
+    /// « Réessayer » reste effectif sur les lignes de l'historique.</summary>
     public bool RetryAsync(Guid taskId)
     {
         lock (_gate)
         {
-            if (!_tasks.TryGetValue(taskId, out var state)) return false;
+            if (!_tasks.TryGetValue(taskId, out var state))
+            {
+                // Ligne d'historique après redémarrage : plus de worker ne suit
+                // cette tâche. On la recharge du dépôt pour que « Réessayer »
+                // soit effectif sur une tâche échouée ou annulée (avant ce
+                // correctif, le bouton ne faisait rien silencieusement sur ces
+                // lignes). Le chargement est détaché : la signature synchrone
+                // sert l'UI, le traitement est journalisé et observable via
+                // TaskUpdated.
+                _ = Task.Run(() => RetryUntrackedAsync(taskId));
+                return true;
+            }
             if (state.Task.Status is not (DownloadStatus.Echoue or DownloadStatus.Annule)) return false;
             state.Task.RetryCount++;
             state.Task.Status = DownloadStatus.EnAttente;
@@ -549,6 +579,82 @@ public sealed class DownloadManager : IDisposable
         }
         _ = Task.Run(() => RunWorkerAsync(taskId), CancellationToken.None);
         return true;
+    }
+
+    private async Task RetryUntrackedAsync(Guid taskId)
+    {
+        DownloadTask? persisted;
+        try
+        {
+            persisted = await _repository.GetAsync(taskId).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Rechargement de la tâche {TaskId} impossible pour « Réessayer ».", taskId);
+            return;
+        }
+
+        if (persisted is null || persisted.Status is not (DownloadStatus.Echoue or DownloadStatus.Annule))
+        {
+            _logger.LogWarning(
+                "« Réessayer » ignoré pour la tâche {TaskId} : absente du dépôt ou dans un état non retryable ({Status}).",
+                taskId, persisted?.Status.ToString() ?? "absente");
+            return;
+        }
+
+        lock (_gate)
+        {
+            if (_tasks.ContainsKey(taskId))
+                return; // suivie entre-temps par un autre chemin : pas de double worker
+            _tasks[taskId] = new TaskState { Task = persisted };
+        }
+
+        persisted.RetryCount++;
+        persisted.Status = DownloadStatus.EnAttente;
+        persisted.ErrorMessage = null;
+        persisted.ProgressPercent = null;
+        await SafeSaveAsync(persisted).ConfigureAwait(false);
+        RaiseTaskUpdated(persisted);
+        _ = Task.Run(() => RunWorkerAsync(taskId), CancellationToken.None);
+    }
+
+    /// <summary>Reconciliation au démarrage : les tâches persistées dont le statut
+    /// n'est pas terminal (file, analyse, téléchargement, fusion, conversion,
+    /// pause) ont été interrompues par l'arrêt de l'application — aucun worker ne
+    /// les reprend après un redémarrage, et l'historique affichait sinon un état
+    /// « en cours » fantôme indéfiniment. On les marque Échouées avec un message
+    /// explicite ; « Réessayer » les recharge et les relance réellement.</summary>
+    public async Task<int> ReconcileInterruptedAsync()
+    {
+        List<DownloadTask> persisted;
+        try
+        {
+            persisted = (await _repository.GetAllAsync().ConfigureAwait(false)).ToList();
+        }
+        catch (Exception ex)
+        {
+            // Historique illisible : on ne bloque pas le démarrage, l'erreur est
+            // journalisée et la liste restera vide ou partiellement chargée.
+            _logger.LogError(ex, "Reconciliation au démarrage impossible : historique illisible.");
+            return 0;
+        }
+
+        int repaired = 0;
+        foreach (var task in persisted)
+        {
+            if (task.Status is DownloadStatus.Termine or DownloadStatus.Echoue or DownloadStatus.Annule)
+                continue;
+
+            task.Status = DownloadStatus.Echoue;
+            task.ErrorMessage = "Tâche interrompue par l'arrêt de l'application. Vous pouvez la relancer depuis l'historique.";
+            await SafeSaveAsync(task).ConfigureAwait(false);
+            RaiseTaskUpdated(task);
+            repaired++;
+        }
+
+        if (repaired > 0)
+            _logger.LogInformation("{Count} tâche(s) interrompue(s) reconciliée(s) au démarrage.", repaired);
+        return repaired;
     }
 
     /// <summary>Retire une tâche de la file active ET de l'historique : l'enregistrement

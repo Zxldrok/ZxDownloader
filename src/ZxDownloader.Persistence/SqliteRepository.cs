@@ -26,7 +26,31 @@ public sealed class SqliteRepository : IDownloadRepository
             DataSource = databasePath,
             Mode = SqliteOpenMode.ReadWriteCreate,
         }.ToString();
-        Initialize();
+
+        try
+        {
+            // Quarantaine préventive : un fichier dont la signature n'est pas
+            // celle de SQLite (corruption, contenu non-SQLite…) est renommé
+            // AVANT toute ouverture — aucun handle n'est alors tenu sur lui et
+            // le renommage ne peut pas échouer sur un verrou.
+            if (!SqliteFileRecovery.HasValidSqliteHeader(databasePath))
+                SqliteFileRecovery.Quarantine(databasePath);
+
+            Initialize();
+        }
+        catch (SqliteException ex)
+        {
+            // Signature valide mais base illisible (page endommagée…) : sans
+            // récupération, l'application refusait de démarrer au boot. On met
+            // le fichier en quarantaine (renommage horodaté, copie conservée
+            // pour l'utilisateur) puis on recrée une base vierge — l'historique
+            // est perdu mais l'app reste utilisable. Un échec de récupération
+            // (verrou persistant, disque inaccessible) est propagé : dans ce
+            // cas, aucune récupération locale n'est possible.
+            _logger.LogError(ex, "Base de données illisible ou corrompue : quarantaine puis recréation d'une base vierge.");
+            SqliteFileRecovery.Quarantine(databasePath);
+            Initialize();
+        }
     }
 
     private void Initialize()

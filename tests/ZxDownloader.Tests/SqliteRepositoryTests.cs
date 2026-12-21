@@ -78,6 +78,42 @@ public class SqliteRepositoryTests : IDisposable
         Assert.Equal("Réseau indisponible", loaded.ErrorMessage);
     }
 
+    [Fact]
+    public async Task CorruptedDatabase_IsQuarantinedAndRecreated()
+    {
+        var corruptPath = Path.Combine(Path.GetTempPath(), $"zxcorrupt_{Guid.NewGuid():N}.db");
+        // 4096 octets non-SQLite : le fichier est illisible en tant que base.
+        File.WriteAllBytes(corruptPath, Enumerable.Repeat((byte)0xAB, 4096).ToArray());
+
+        try
+        {
+            // Le constructeur ne doit pas propager l'erreur : quarantaine du
+            // fichier corrompu puis recréation d'une base vierge — l'application
+            // doit pouvoir démarrer même avec un historique illisible.
+            var repo = new SqliteRepository(corruptPath, NullLogger<SqliteRepository>.Instance);
+
+            Assert.Empty(await repo.GetAllAsync());
+
+            // Le fichier corrompu est renommé avec un suffixe horodaté (copie
+            // conservée et récupérable manuellement), pas supprimé aveuglément.
+            var quarantined = Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(corruptPath) + ".corrupt-*");
+            Assert.Single(quarantined);
+
+            // La base recréée est fonctionnelle : round-trip complet.
+            var task = CreateTask("Après corruption");
+            await repo.SaveAsync(task);
+            var loaded = await repo.GetAsync(task.Id);
+            Assert.Equal("Après corruption", loaded!.Title);
+        }
+        finally
+        {
+            foreach (var f in Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(corruptPath) + "*"))
+            {
+                try { File.Delete(f); } catch (IOException) { }
+            }
+        }
+    }
+
     public void Dispose()
     {
         try { File.Delete(_dbPath); }

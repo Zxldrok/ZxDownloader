@@ -189,11 +189,15 @@ public class DownloadManagerTests
         var manager = new DownloadManager(engine, new FakeRepository(), NullLogger<DownloadManager>.Instance);
         manager.MaxConcurrent = 1; // A occupe le seul worker ; B attend dans la file
 
-        var a = NewTask();
+        // URLs distinctes : le garde anti-conflit (Phase 4) refuse deux
+        // téléchargements de la même URL vers le même dossier tant qu'ils ne
+        // sont pas terminés — ce test porte sur la file et le retrait, pas sur
+        // l'unicité des URLs.
+        var a = NewTask("https://example.com/a");
         await manager.EnqueueAsync(a);
         await started.Task;
 
-        var b = NewTask();
+        var b = NewTask("https://example.com/b");
         await manager.EnqueueAsync(b); // en file : la permission est occupée
         Assert.True(manager.Remove(b.Id)); // une tâche EnAttente est retirables
 
@@ -201,7 +205,7 @@ public class DownloadManagerTests
         // jamais avoir été téléchargé (ré-contrôle du suivi après l'attente de
         // permission — sinon un worker qui vient d'obtenir sa permission
         // téléchargerait une tâche déjà supprimée).
-        var c = NewTask();
+        var c = NewTask("https://example.com/c");
         await manager.EnqueueAsync(c);
         releaseA.TrySetResult(@"C:\fake\a.mp4");
 
@@ -254,8 +258,113 @@ public class DownloadManagerTests
         await Task.Delay(300);
     }
 
-    private static DownloadTask NewTask() =>
-        new() { SourceUrl = "https://example.com/v", Title = "Tâche test" };
+    [Fact]
+    public async Task Enqueue_SameUrlActive_IsRejected()
+    {
+        var engine = new FakeDownloadEngine();
+        var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        engine.Behavior = ct =>
+        {
+            started.TrySetResult(true);
+            return HangAsync(ct);
+        };
+
+        static async Task<string> HangAsync(CancellationToken ct)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, ct).ConfigureAwait(false);
+            return "jamais";
+        }
+
+        var manager = new DownloadManager(engine, new FakeRepository(), NullLogger<DownloadManager>.Instance);
+        var a = NewTask();
+        await manager.EnqueueAsync(a);
+        await started.Task; // A écrit son fichier partiel en ce moment
+
+        // Même URL + même dossier + A non terminée : les deux tâches écriraient
+        // le même fichier partiel — le garde refuse le doublon.
+        await Assert.ThrowsAsync<InvalidOperationException>(() => manager.EnqueueAsync(NewTask()));
+
+        // Une autre URL est légitime…
+        await manager.EnqueueAsync(new DownloadTask { SourceUrl = "https://example.com/autre", Title = "Tâche test" });
+
+        // …et une conversion vers la même URL est exemptée : FFmpeg uniquifie
+        // ses sorties (BuildOutputPath), donc pas de conflit possible.
+        await manager.EnqueueAsync(new DownloadTask
+        {
+            SourceUrl = "https://example.com/v",
+            Kind = TaskKind.Conversion,
+            Title = "Conversion test",
+        });
+
+        manager.Dispose(); // arrête les workers pendants du test
+    }
+
+    [Fact]
+    public async Task Enqueue_SameUrl_AfterTerminal_IsAllowed()
+    {
+        var manager = new DownloadManager(new FakeDownloadEngine(), new FakeRepository(), NullLogger<DownloadManager>.Instance);
+        var a = NewTask();
+        await manager.EnqueueAsync(a);
+        await WaitUntilAsync(() => a.Status == DownloadStatus.Termine, TimeSpan.FromSeconds(5));
+
+        // Re-télécharger une URL déjà achevée est légitime : le garde ne bloque
+        // que les tâches dont l'existante n'est pas dans un état terminal.
+        var b = NewTask();
+        await manager.EnqueueAsync(b);
+        await WaitUntilAsync(() => b.Status == DownloadStatus.Termine, TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task Reconcile_MarksInterruptedTasksAsFailed()
+    {
+        var repo = new FakeRepository();
+        var interrupted = new DownloadTask { SourceUrl = "https://example.com/v1", Title = "Interrompue", Status = DownloadStatus.Telechargement };
+        var paused = new DownloadTask { SourceUrl = "https://example.com/v2", Title = "En pause", Status = DownloadStatus.Pause };
+        var done = new DownloadTask { SourceUrl = "https://example.com/v3", Title = "Achevée", Status = DownloadStatus.Termine };
+        await repo.SaveAsync(interrupted);
+        await repo.SaveAsync(paused);
+        await repo.SaveAsync(done);
+
+        var manager = new DownloadManager(new FakeDownloadEngine(), repo, NullLogger<DownloadManager>.Instance);
+        int repaired = await manager.ReconcileInterruptedAsync();
+
+        // Les statuts non terminaux (téléchargement, pause…) deviennent Échoués
+        // avec un message explicite ; les états terminaux restent intacts.
+        Assert.Equal(2, repaired);
+        Assert.Equal(DownloadStatus.Echoue, interrupted.Status);
+        Assert.Contains("interrompue", interrupted.ErrorMessage!, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(DownloadStatus.Echoue, paused.Status);
+        Assert.Equal(DownloadStatus.Termine, done.Status);
+        Assert.Null(done.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task Retry_UntrackedHistoryTask_IsRetried()
+    {
+        var engine = new FakeDownloadEngine(); // comportement par défaut : succès
+        var repo = new FakeRepository();
+        var manager = new DownloadManager(engine, repo, NullLogger<DownloadManager>.Instance);
+
+        // Tâche échouée persistée mais NON suivie par un worker — cas de l'historique
+        // après redémarrage : « Réessayer » doit la recharger du dépôt et la relancer.
+        var task = new DownloadTask
+        {
+            SourceUrl = "https://example.com/v",
+            Title = "Historique",
+            Status = DownloadStatus.Echoue,
+            ErrorMessage = "Réseau indisponible",
+        };
+        await repo.SaveAsync(task);
+
+        Assert.True(manager.RetryAsync(task.Id)); // rechargement détaché : accepté
+
+        await WaitUntilAsync(() => task.Status == DownloadStatus.Termine, TimeSpan.FromSeconds(5));
+        Assert.Equal(1, task.RetryCount);
+        Assert.Null(task.ErrorMessage);
+    }
+
+    private static DownloadTask NewTask(string url = "https://example.com/v") =>
+        new() { SourceUrl = url, Title = "Tâche test" };
 }
 
 /// <summary>Contrat du dépôt factice : DeleteAsync doit respecter la sémantique de

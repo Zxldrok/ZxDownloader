@@ -67,6 +67,11 @@ public sealed class AppServices
         Repository = new SqliteRepository(Path.Combine(DataFolder, "history.db"), new FileLoggerAdapter<SqliteRepository>(Logger));
 
         Manager = new DownloadManager(Engine, Repository, new FileLoggerAdapter<DownloadManager>(Logger), MediaEngine);
+        // Reconciliation au démarrage : les tâches non terminées persistées avant
+        // un arrêt (crash, fermeture) sont marquées « interrompue » — détaché pour
+        // ne pas bloquer la construction ; les events TaskUpdated mettront à jour
+        // les listes une fois les ViewModels branchés.
+        _ = Task.Run(() => Manager.ReconcileInterruptedAsync());
         Thumbnails = new ThumbnailService();
         Clipboard = new ClipboardMonitorService();
         Conversions = new ConversionService(Manager, MediaEngine);

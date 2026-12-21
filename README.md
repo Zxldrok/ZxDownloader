@@ -55,6 +55,17 @@ L'application détecte automatiquement ces composants au démarrage.
 
 ---
 
+## Mise à jour
+
+- **Application** : fermez ZX Downloader, décompressez le nouveau ZIP, puis
+  relancez `installer.ps1` en administrateur. Le script refuse de copier si
+  l'application est en cours d'exécution (fichiers verrouillés).
+- **yt-dlp** : dans **Paramètres → Components**, « Vérifier les mises à jour »
+  compare la version locale à la dernière release GitHub, puis « Mettre à jour »
+  remplace le binaire après contrôle anti-téléchargement tronqué.
+
+---
+
 ## Utilisation
 
 ### Téléchargement vidéo

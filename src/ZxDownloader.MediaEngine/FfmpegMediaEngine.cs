@@ -90,10 +90,31 @@ public sealed class FfmpegMediaEngine : IMediaEngine
 
         args.Add(outputPath);
 
+        // Instant de départ : ancre de la fenêtre des fichiers écrits par CET
+        // processus (même pattern que le moteur yt-dlp). Un fichier plus ancien
+        // que la fenêtre appartient à un autre essai et ne doit pas être touché.
+        var runStartUtc = DateTime.UtcNow.AddSeconds(-2);
+
         var result = await _runner.RunAsync(ffmpeg, args, ct, timeout: TimeSpan.FromHours(2)).ConfigureAwait(false);
+
+        // Annulation : FFmpeg est tué en pleine écriture et l'annulation est
+        // terminale — le fichier partiel ne sera pas repris. Sans ce contrôle
+        // (aligné sur YtDlpDownloadEngine), l'annulation d'une conversion
+        // remontait en « échec » avec un message trompeur, et le fichier
+        // tronqué restait sur le disque en attendant d'être « ouvert » par
+        // l'UI comme un produit valide.
+        if (result.WasCancelled || ct.IsCancellationRequested)
+        {
+            DeletePartialOutput(outputPath, runStartUtc);
+            throw new OperationCanceledException(ct);
+        }
 
         if (!result.Success)
         {
+            // Échec : FFmpeg peut laisser un fichier partiel ou corrompu avant
+            // de s'arrêter — on le retire pour ne pas le présenter comme un
+            // produit ouvrable.
+            DeletePartialOutput(outputPath, runStartUtc);
             var technical = $"code={result.ExitCode} stderr={Truncate(result.StandardError, 600)}";
             throw new EngineException(
                 "La conversion a échoué. Le format source et le format cible ne sont peut-être pas compatibles.",
@@ -102,6 +123,24 @@ public sealed class FfmpegMediaEngine : IMediaEngine
 
         _logger.LogInformation("Conversion terminée : {Input} → {Output}", inputPath, outputPath);
         return outputPath;
+    }
+
+    /// <summary>Supprime le fichier de sortie s'il a été écrit par cet essai
+    /// (fenêtre temporelle de démarrage) : le nettoyage ne doit jamais toucher
+    /// un fichier plus ancien produit par un autre processus. Un échec de
+    /// suppression (fichier verroulé par l'antivirus ou l'indexation) est
+    /// journalisé mais n'empêche pas l'exception d'origine de remonter.</summary>
+    private void DeletePartialOutput(string outputPath, DateTime windowStartUtc)
+    {
+        try
+        {
+            if (File.Exists(outputPath) && new FileInfo(outputPath).LastWriteTimeUtc >= windowStartUtc)
+                File.Delete(outputPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Fichier partiel {Path} non supprimé après l'échec de la conversion.", outputPath);
+        }
     }
 
     /// <summary>
