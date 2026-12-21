@@ -4,6 +4,12 @@
 **Version** : 1.0 (release win-x64)  
 **Environnement** : Windows 11, .NET 9.0.321, yt-dlp 2026.12.06, FFmpeg 8.0.1
 
+> **Addendum (phases 1–2, commit `eb20057`)** : ce rapport est un snapshot daté
+> de la release 1.0 (58 tests). La suite a depuis été étendue à **70 tests**
+> (66 unitaires + 4 intégrations) : compilation des tests réparée, 11 nouveaux
+> tests (ProcessRunner, FileLogger, DownloadManager, YtDlpEngine) et les
+> corrections de robustesse des phases 1–2. État courant : `docs/TECHNIQUE.md`.
+
 ---
 
 ## Résumé exécutif

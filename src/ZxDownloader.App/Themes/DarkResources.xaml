@@ -15,12 +15,14 @@
     <Color x:Key="TextSecondaryColor">#8F8F96</Color>
     <Color x:Key="SuccessColor">#2FB26B</Color>
     <Color x:Key="DangerColor">#D0534F</Color>
-    <Color x:Key="WarningColor">#D0A45A</Color>
     <Color x:Key="FieldColor">#16171B</Color>
     <Color x:Key="AccentSoftColor">#1C2A22</Color>
 
     <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
-    <SolidColorBrush x:Key="AccentHoverBrush" Color="#3CC97E" />
+    <!-- Texte posé sur un fond accent (bouton principal) : le noir profond au
+         lieu du blanc — contraste 7,0:1 (WCAG AAA) contre 2,7:1 pour le blanc
+         qui échoue l'exigence AA (4,5:1). L'identité émeraude est préservée. -->
+    <SolidColorBrush x:Key="OnAccentBrush" Color="{StaticResource BackgroundColor}" />
     <SolidColorBrush x:Key="AccentSoftBrush" Color="{StaticResource AccentSoftColor}" />
     <SolidColorBrush x:Key="BackgroundBrush" Color="{StaticResource BackgroundColor}" />
     <SolidColorBrush x:Key="SurfaceBrush" Color="{StaticResource SurfaceColor}" />
@@ -30,7 +32,6 @@
     <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource TextSecondaryColor}" />
     <SolidColorBrush x:Key="SuccessBrush" Color="{StaticResource SuccessColor}" />
     <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource DangerColor}" />
-    <SolidColorBrush x:Key="WarningBrush" Color="{StaticResource WarningColor}" />
     <SolidColorBrush x:Key="FieldBrush" Color="{StaticResource FieldColor}" />
     <!-- Override des clés de thème lues par les champs de saisie WinUI (noms
          exacts relevés dans les ressources livrées) : remplissage #16171B pour
@@ -56,10 +57,11 @@
     <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#16171B" />
     <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
 
-    <!-- Bouton principal : pilule plein accent, texte blanc lisible sur le vert. -->
+    <!-- Bouton principal : pilule plein accent, texte noir profond (OnAccentBrush)
+         pour un contraste conforme WCAG AA/AAA sur l'émeraude. -->
     <Style x:Key="PrimaryButtonStyle" TargetType="Button">
         <Setter Property="Background" Value="{StaticResource AccentBrush}" />
-        <Setter Property="Foreground" Value="White" />
+        <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="CornerRadius" Value="18" />
         <Setter Property="Padding" Value="18,9" />
@@ -67,8 +69,9 @@
         <Setter Property="MinHeight" Value="36" />
     </Style>
 
-    <!-- Bouton discret : pilule sombre à bordure subtile, teinte émeraude au survol
-         et accent plein au clic (retour visuel immédiat, sans surcharge). -->
+    <!-- Bouton discret : pilule sombre à bordure subtile, teinte émeraude au
+         survol (retour visuel immédiat, sans surcharge). Le gabarit personnalisé
+         avait perdu l'état de survol — restauré par VisualStateGroups. -->
     <Style x:Key="SubtleButtonStyle" TargetType="Button">
         <Setter Property="Background" Value="{StaticResource SubtleSurfaceBrush}" />
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
@@ -87,6 +90,16 @@
                             BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="{TemplateBinding CornerRadius}"
                             Padding="{TemplateBinding Padding}">
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="Bg.Background" Value="{StaticResource AccentSoftBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
                         <ContentPresenter Content="{TemplateBinding Content}"
                                           HorizontalAlignment="Center"
                                           VerticalAlignment="Center" />

@@ -89,7 +89,7 @@ L'application détecte automatiquement ces composants au démarrage.
 
 Accessible via **Settings** dans la barre latérale :
 
-- **General** : langue, thème, notifications, surveillance du presse-papiers
+- **General** : langue, notifications, surveillance du presse-papiers
 - **Downloads** : dossier de destination, concurrence maximale, qualité/préférence par défaut, limite de débit
 - **Components** : chemins personnalisés pour yt-dlp et FFmpeg (si détectés automatiquement)
 
@@ -99,8 +99,8 @@ Tous les paramètres sont persistés dans `%LOCALAPPDATA%\ZXDownloader\settings.
 
 ## Architecture technique
 
-- **Framework** : .NET 9, WinUI 3, Windows App SDK 1.6
-- **Pattern** : MVVM (CommunityToolkit.Mvvm), dependency injection
+- **Framework** : .NET 9, WinUI 3, Windows App SDK 2.7.0
+- **Pattern** : MVVM (CommunityToolkit.Mvvm), racine de composition manuelle (`AppServices` — pas de conteneur DI)
 - **Moteurs** :
   - **yt-dlp** : téléchargement, analyse, playlists
   - **FFmpeg/ffprobe** : conversion, extraction audio, sondage média

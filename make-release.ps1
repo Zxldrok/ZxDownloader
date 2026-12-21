@@ -1,6 +1,7 @@
 # ZX Downloader — Script de construction de la version Release
 #
-# Publie l'application en auto-contenu (win-x64), complète le dossier publish
+# Gate : tests unitaires d'abord (intégrations exclues — réseau requis), puis
+# publie l'application en auto-contenu (win-x64), complète le dossier publish
 # (le publish WinUI 3 omet parfois App.xbf / MainWindow.xbf / ZxDownloader.App.pri,
 # ce qui provoque un crash « XAML parsing failed » au démarrage), vérifie le
 # lancement puis archive le tout dans un ZIP.
@@ -19,7 +20,16 @@ Get-Process ZxDownloader.App -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Seconds 2
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 
-Write-Host "1/4  Publication Release…" -ForegroundColor Cyan
+# Gate qualité : les tests unitaires doivent passer avant de publier (les tests
+# d'intégration, qui requièrent le réseau, sont exclus par le filtre).
+Write-Host "1/5  Tests unitaires (gate)…" -ForegroundColor Cyan
+$testProj = Join-Path $root "tests\ZxDownloader.Tests\ZxDownloader.Tests.csproj"
+dotnet test $testProj -c Release --filter "Category!=Integration" --nologo
+if ($LASTEXITCODE -ne 0) {
+    throw "Tests unitaires en échec — publication interrompue."
+}
+
+Write-Host "2/5  Publication Release…" -ForegroundColor Cyan
 dotnet publish $proj -c Release -o $out
 # dotnet publish échoue avec un code de sortie natif : $ErrorActionPreference
 # ne le voit pas. Sans ce test, un ZIP périmé (binaires anciens) serait publié.
@@ -27,7 +37,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "La publication a échoué (code $LASTEXITCODE) — ZIP non généré."
 }
 
-Write-Host "2/4  Compléter les fichiers XAML omis par le publish…" -ForegroundColor Cyan
+Write-Host "3/5  Compléter les fichiers XAML omis par le publish…" -ForegroundColor Cyan
 foreach ($file in @("App.xbf", "MainWindow.xbf", "ZxDownloader.App.pri")) {
     $srcFile = Join-Path $bin $file
     if (Test-Path $srcFile) {
@@ -38,7 +48,7 @@ foreach ($file in @("App.xbf", "MainWindow.xbf", "ZxDownloader.App.pri")) {
     }
 }
 
-Write-Host "3/4  Vérification du lancement…" -ForegroundColor Cyan
+Write-Host "4/5  Vérification du lancement…" -ForegroundColor Cyan
 $exe = Join-Path $out "ZxDownloader.App.exe"
 $proc = Start-Process $exe -PassThru
 Start-Sleep -Seconds 8
@@ -49,7 +59,7 @@ if (Get-Process -Id $proc.Id -ErrorAction SilentlyContinue) {
     throw "L'application ne démarre pas — ZIP non généré."
 }
 
-Write-Host "4/4  Archivage…" -ForegroundColor Cyan
+Write-Host "5/5  Archivage…" -ForegroundColor Cyan
 $zip = Join-Path $root "release\ZxDownloader-win-x64.zip"
 if (Test-Path $zip) { Remove-Item $zip }
 $installer = Join-Path $root "release\installer.ps1"

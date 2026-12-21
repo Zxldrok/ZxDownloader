@@ -23,7 +23,6 @@ public static class Loc
 
     private static readonly Dictionary<string, string> French = new()
     {
-        ["app_title"] = "ZX Downloader",
         ["nav_download"] = "Télécharger",
         ["nav_queue"] = "File d'attente",
         ["nav_history"] = "Historique",
@@ -47,7 +46,6 @@ public static class Loc
         ["destination_label"] = "Dossier de destination",
         ["browse_button"] = "Parcourir…",
         ["start_button"] = "Télécharger",
-        ["start_disabled_tooltip"] = "Sélectionnez d'abord une qualité.",
         ["download_started"] = "Téléchargement ajouté à la file d'attente.",
         ["playlist_detected"] = "Liste de lecture détectée",
         ["playlist_items"] = "éléments",
@@ -79,6 +77,7 @@ public static class Loc
 
         ["history_section"] = "Historique des téléchargements",
         ["history_empty"] = "Aucun téléchargement dans l'historique.",
+        ["history_no_results"] = "Aucun résultat pour cette recherche ou ce filtre.",
         ["search_placeholder"] = "Rechercher dans l'historique…",
         ["filter_all"] = "Tous",
         ["filter_completed"] = "Terminés",
@@ -90,9 +89,6 @@ public static class Loc
         ["settings_downloads"] = "Téléchargements",
         ["settings_components"] = "Composants",
         ["setting_language"] = "Langue",
-        ["setting_theme"] = "Thème",
-        ["theme_dark"] = "Sombre",
-        ["theme_light"] = "Clair",
         ["setting_notifications"] = "Notifications",
         ["setting_clipboard"] = "Détection automatique du presse-papiers",
         ["setting_destination"] = "Dossier de destination",
@@ -118,9 +114,7 @@ public static class Loc
         ["clipboard_ignore_button"] = "Ignorer",
         ["clipboard_download_started"] = "Lien ajouté à la file d'attente.",
 
-        ["error_dependency_missing"] = "Une dépendance est manquante. Vérifiez la page Paramètres › Composants.",
         ["error_generic"] = "Une erreur est survenue. Consultez les logs pour le détail technique.",
-        ["dialog_title_error"] = "Erreur",
         ["dialog_close"] = "Fermer",
         ["conversion_section"] = "Conversion",
         ["conversion_button"] = "Convertir",
@@ -128,7 +122,6 @@ public static class Loc
         ["conversion_audio_bitrate"] = "Débit audio",
         ["conversion_note"] = "La conversion ne améliore pas la qualité du source : elle change uniquement le conteneur ou le codec.",
         ["conversion_running"] = "Conversion en cours…",
-        ["conversion_done"] = "Conversion terminée.",
 
         // Confirmations des actions destructives (retrait / annulation d'une tâche).
         ["confirm_button"] = "Confirmer",
@@ -140,7 +133,6 @@ public static class Loc
 
     private static readonly Dictionary<string, string> English = new()
     {
-        ["app_title"] = "ZX Downloader",
         ["nav_download"] = "Download",
         ["nav_queue"] = "Queue",
         ["nav_history"] = "History",
@@ -164,7 +156,6 @@ public static class Loc
         ["destination_label"] = "Destination folder",
         ["browse_button"] = "Browse…",
         ["start_button"] = "Download",
-        ["start_disabled_tooltip"] = "Select a quality first.",
         ["download_started"] = "Download added to the queue.",
         ["playlist_detected"] = "Playlist detected",
         ["playlist_items"] = "items",
@@ -196,6 +187,7 @@ public static class Loc
 
         ["history_section"] = "Download history",
         ["history_empty"] = "No downloads in history.",
+        ["history_no_results"] = "No result for this search or filter.",
         ["search_placeholder"] = "Search history…",
         ["filter_all"] = "All",
         ["filter_completed"] = "Completed",
@@ -207,9 +199,6 @@ public static class Loc
         ["settings_downloads"] = "Downloads",
         ["settings_components"] = "Components",
         ["setting_language"] = "Language",
-        ["setting_theme"] = "Theme",
-        ["theme_dark"] = "Dark",
-        ["theme_light"] = "Light",
         ["setting_notifications"] = "Notifications",
         ["setting_clipboard"] = "Automatic clipboard detection",
         ["setting_destination"] = "Destination folder",
@@ -235,9 +224,7 @@ public static class Loc
         ["clipboard_ignore_button"] = "Ignore",
         ["clipboard_download_started"] = "Link added to the download queue.",
 
-        ["error_dependency_missing"] = "A dependency is missing. Check Settings › Components.",
         ["error_generic"] = "An error occurred. Check the logs for technical details.",
-        ["dialog_title_error"] = "Error",
         ["dialog_close"] = "Close",
         ["conversion_section"] = "Conversion",
         ["conversion_button"] = "Convert",
@@ -245,7 +232,6 @@ public static class Loc
         ["conversion_audio_bitrate"] = "Audio bitrate",
         ["conversion_note"] = "Conversion does not improve source quality: it only changes container or codec.",
         ["conversion_running"] = "Converting…",
-        ["conversion_done"] = "Conversion finished.",
 
         // Confirmations for destructive actions (remove / cancel a task).
         ["confirm_button"] = "Confirm",

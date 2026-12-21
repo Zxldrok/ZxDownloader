@@ -159,6 +159,11 @@ public sealed partial class TaskItemViewModel : ObservableObject
     /// <summary>Rafraîchit les affichages après une mise à jour du modèle.</summary>
     public void RefreshFromModel()
     {
+        // KindDisplay est rafraîchi en plus des affichages de statut/progression :
+        // SyncFrom recopie Kind depuis l'instance vivante du gestionnaire.
+        // (Title est immuable après création — init-only sur DownloadTask — il ne
+        // nécessite aucune notification.)
+        OnPropertyChanged(nameof(KindDisplay));
         OnPropertyChanged(nameof(StatusDisplay));
         OnPropertyChanged(nameof(MetaDisplay));
         OnPropertyChanged(nameof(ProgressDisplay));
@@ -177,6 +182,33 @@ public sealed partial class TaskItemViewModel : ObservableObject
         OnPropertyChanged(nameof(CanOpenFile));
         OnPropertyChanged(nameof(CanOpenFolder));
         Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Copie les champs affichables mutables d'une instance vivante du
+    /// gestionnaire vers cette ligne. L'historique charge ses propres instances
+    /// depuis la base : quand une tâche suivie ici progresse ou se termine dans
+    /// le gestionnaire, sa ligne doit refléter le nouvel état sans attendre un
+    /// rechargement. Les champs d'identité (Id, SourceUrl, CreatedAtUtc) et les
+    /// champs immuables après création (Title, ThumbnailUrl — init-only) ne sont
+    /// pas recopiés.</summary>
+    public void SyncFrom(DownloadTask source)
+    {
+        Task.Kind = source.Kind;
+        Task.Status = source.Status;
+        Task.SelectedFormatLabel = source.SelectedFormatLabel;
+        Task.SelectedFormatId = source.SelectedFormatId;
+        Task.OutputContainer = source.OutputContainer;
+        Task.OutputFilePath = source.OutputFilePath;
+        Task.DestinationFolder = source.DestinationFolder;
+        Task.ProgressPercent = source.ProgressPercent;
+        Task.DownloadedBytes = source.DownloadedBytes;
+        Task.TotalBytes = source.TotalBytes;
+        Task.SpeedBytesPerSecond = source.SpeedBytesPerSecond;
+        Task.EtaSeconds = source.EtaSeconds;
+        Task.StartedAtUtc = source.StartedAtUtc;
+        Task.CompletedAtUtc = source.CompletedAtUtc;
+        Task.ErrorMessage = source.ErrorMessage;
+        Task.RetryCount = source.RetryCount;
     }
 
     public bool CanConvert => _conversions.CanConvert(Task);

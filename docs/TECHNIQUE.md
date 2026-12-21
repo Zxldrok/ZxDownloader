@@ -16,9 +16,10 @@
 ### Patterns
 
 - **MVVM** : CommunityToolkit.Mvvm (ObservableObject, RelayCommand, source generators)
-- **Dependency Injection** : Microsoft.Extensions.DependencyInjection (IServiceCollection)
+- **Composition root** : `AppServices` — injection manuelle par constructeur (pas de conteneur DI : un seul point d'assemblage, services créés une fois, consommés par interfaces)
 - **Async/await** : tous les I/O réseau/disque sont non-bloquants
 - **Events** : DownloadManager émet TaskUpdated et ProgressReceived pour la UI
+- **Thème** : sombre uniquement par conception (`Themes/DarkResources.xaml` ; aucun dictionnaire clair livré). Contraste texte/accent conforme WCAG AA : `OnAccentBrush` (noir profond) sur l'émeraude ≈ 7:1, contre 2,7:1 pour du blanc. Focus visuel émeraude (WCAG 2.4.7)
 
 ---
 
@@ -90,12 +91,15 @@
 - **Lock `_gate`** : sérialise les transitions d'état (Telechargement → Terminal, Annule, Echoue)
 - **Cancellation** : chaque worker a son propre CTS ; les workers périmés vérifient `ReferenceEquals(state.Cts, cts)` sous lock avant d'écrire l'état
 - **Race condition corrigée** : après ResumeAsync, l'ancien worker ne peut plus écrire Annule (status EnAttente exclue du guard)
+- **Transfert atomique** : le check d'état et le détachement du CTS se font dans le même `lock` (aucune fenêtre entre les deux)
+- **Cancel refuse une tâche déjà Termine** ; **Dispose est idempotent** (un second appel sans effet)
 
 ### ProcessRunner
 
 - **Débit stdout/stderr** : les tâches de lecture sont démarrant **après** `process.Start()` (sinon InvalidOperationException)
 - **Cancellation** : `WaitForExitAsync(ct)` dans le try/catch — le TaskCanceledException est attrapé et le process est tué proprement
 - **Timeout** : CancellationTokenSource avec timeout, marque `TimedOut=true` dans ProcessResult
+- **Plafond mémoire** : stdout/stderr bornés à 32 Mo par stream ; au-delà un marqueur `CappedMarker` remplace la suite (pas de saturation par un process bavard)
 
 ### UI thread
 
@@ -107,16 +111,18 @@
 
 ## Tests
 
-### Suite unitaire (54 tests)
+### Suite unitaire (66 tests)
 
 - **UrlValidatorTests** : extraction d'URLs, validation, pré-filtre Contains (pas Regex anchored)
-- **DownloadManagerTests** : enqueue, pause/resume, cancel, retry, doublons rejetés
+- **DownloadManagerTests** : enqueue, pause/resume, cancel, retry, doublons rejetés, races d'état (transfert CTS atomique, guards ReferenceEquals), Dispose idempotent
 - **YtDlpProgressParserTests** : parsing des lignes de progression yt-dlp
 - **FormatSelectionTests** : sélecteurs de format (MeilleureQualite, VideoSeule, AudioSeule, Résolution)
-- **ProcessRunnerTests** : démarrage, timeout, cancellation, orphan cleanup
+- **ProcessRunnerTests** : démarrage, timeout, cancellation, orphan cleanup, plafond mémoire des streams (32 Mo, marqueur CappedMarker)
 - **SqliteRepositoryTests** : save, load, search, delete
 - **SettingsStoreTests** : get/set, types complexes (JSON)
 - **FfmpegMediaEngineTests** : détection FFmpeg, génération WAV, conversion WAV→MP3, stream copy, probe
+- **FileLoggerTests** : rotation (10 Mo × 5 générations), purge 30 jours, niveaux de log
+- **YtDlpEngineTests** : sélection des fichiers aboutis (existants et non vides ; artefacts temporaires .part/.ytdl/.tmp/.temp ignorés)
 
 ### Suite intégration (4 tests)
 
@@ -125,7 +131,7 @@
 - **Download_ProducesFile_WithRealProgress** : téléchargement réel + événements Progress
 - **InvalidUrl_FailsGracefully** : EngineException sur domaine inexistant
 
-**Marqueurs** : `[Trait("Category", "Integration")]` — exclues du run unitaire par défaut.
+**Marqueurs** : `[Trait("Category", "Integration")]` — le gate de release (`make-release.ps1`) les exclut via `--filter "Category!=Integration"` ; un run manuel complet les inclus.
 
 ---
 
@@ -135,7 +141,8 @@
 
 - **ILogger** (Microsoft.Extensions.Logging) : tous les services loggent les erreurs et événements clés
 - **Niveau** : Information (démarrage, tâches complétées), Warning (échecs recoverables), Error (exceptions non attrapées)
-- **Destination** : console (debug) + fichier optionnel (Settings → advanced logging)
+- **Destination** : fichier journalier `%LOCALAPPDATA%\ZXDownloader\logs\zx-downloader-yyyyMMdd.log` (toujours actif, sans réglage) + console en debug
+- **Rotation** : 10 Mo par fichier, 5 générations conservées ; purge automatique des fichiers > 30 jours au démarrage (`FileLogger.PurgeOldLogs`)
 
 ### Messages d'erreur utilisateur
 
@@ -147,7 +154,7 @@
 
 ## Performance
 
-- **Démarrage** : < 2 secondes (déttection composants + chargement DB)
+- **Démarrage** : < 2 secondes (détection des composants + chargement DB)
 - **Téléchargement** : limité par le réseau ; la concurrence (MaxConcurrent) évite la saturation
 - **Conversion** : FFmpeg stream copy = instantané ; ré-encoding = CPU-bound (progression réelle)
 - **Mémoire** : les thumbnails sont chargés à la demande (InMemoryRandomAccessStream, pas de cache illimité)
@@ -187,5 +194,5 @@
 ## Contacts et support
 
 - **Issues** : GitHub (si le projet est public)
-- **Logs** : activés dans Settings pour diagnostiquer les problèmes
+- **Logs** : fichier journalier toujours actif dans `%LOCALAPPDATA%\ZXDownloader\logs\` (rotation + purge automatique)
 - **Pas de télémétrie** : aucune donnée n'est envoyée à un serveur distant
