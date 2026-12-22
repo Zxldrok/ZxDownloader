@@ -58,7 +58,12 @@
                 </Grid>
             </Border>
 
-            <Frame x:Name="ContentFrame" Grid.Column="1" Margin="0,0,0,0" />
+            <!-- Conteneur des pages : les quatre pages sont hébergées ici et
+                 basculées par visibilité (code-behind). Un Frame reconstruit
+                 l'arbre visuel de la page à chaque affectation de Content —
+                 la lenteur d'ouverture des onglets — ; avec la visibilité,
+                 les arbres pré-créés sont conservés et le switch est instantané. -->
+            <Grid x:Name="PageHost" Grid.Column="1" Margin="0,0,0,0" />
         </Grid>
     </Grid>
 </Window>

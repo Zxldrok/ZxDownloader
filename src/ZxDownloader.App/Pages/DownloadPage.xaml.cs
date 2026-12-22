@@ -35,8 +35,14 @@ public sealed partial class DownloadPage : Page
         // du champ), le focus est détaché pendant quelques instants après le
         // chargement. Le caret réapparaît naturellement dès que l'utilisateur
         // clique le champ ; la boucle s'arrête aussitôt s'il commence à saisir.
+        // Garde : la page est pré-créée puis basculée par visibilité — Loaded
+        // peut se repayer à chaque affichage ; sans garde, les gestionnaires
+        // de focus s'accumuleraient et des boucles se chevaucheraient.
+        bool focusDetourStarted = false;
         this.Loaded += async (_, _) =>
         {
+            if (focusDetourStarted) return;
+            focusDetourStarted = true;
             var stop = false;
             var urlFocused = true;
             UrlBox.GotFocus += (_, _) => urlFocused = true;

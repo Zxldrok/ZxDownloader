@@ -12,12 +12,13 @@ namespace ZxDownloader.App;
 public sealed partial class MainWindow : Window
 {
     private readonly AppServices _services;
-    private readonly Dictionary<string, Page> _pages = [];
-    private readonly DispatcherQueueTimer _bannerTimer;
-    // Type de la page affichée : Frame.Content est affecté directement (les
-    // instances pré-créées sont réutilisées), donc CurrentSourcePageType ne
-    // suit pas la navigation et on suit le type nous-mêmes.
+    // Type de la page affichée : la navigation bascule la visibilité des pages
+    // hébergées dans PageHost (elles sont pré-créées et conservées, ce qui
+    // supprime la reconstruction de l'arbre visuel à chaque clic — cause de la
+    // lenteur d'ouverture des onglets).
     private Type? _currentPageType;
+    private readonly Dictionary<Type, Page> _pages = [];
+    private readonly DispatcherQueueTimer _bannerTimer;
 
     // Mémoire de la taille de l'écran pour le dimensionnement adaptatif de la
     // fenêtre (WinUI 3 n'expose pas d'API XAML pour cela).
@@ -72,21 +73,18 @@ public sealed partial class MainWindow : Window
         _bannerTimer = DispatcherQueue.CreateTimer();
         _bannerTimer.Tick += (_, _) => { NotificationBanner.Visibility = Visibility.Collapsed; };
 
-        ContentFrame.Navigate(typeof(DownloadPage));
-        // La page courante est mise en cache pour que les clics de navigation
-        // réutilisent l'instance plutôt que de la reconstruire.
-        _pages[typeof(DownloadPage).FullName!] = (Page)ContentFrame.Content!;
-        _currentPageType = typeof(DownloadPage);
-
-        // Les autres pages sont pré-créées au démarrage : la construction XAML
-        // de HistoryPage (la plus lourde) se payait au premier clic et rendait
-        // le bouton Historique lent. Échec défensif : la page est alors créée
-        // à la volée au clic (avec l'erreur journalisée).
-        foreach (var t in new[] { typeof(QueuePage), typeof(HistoryPage), typeof(SettingsPage) })
+        // Les quatre pages sont pré-créées et hébergées dans PageHost, puis
+        // basculées par visibilité. La plus lourde (HistoryPage) est créée
+        // en premier pour que l'échec défensif ci-dessous reste possible ;
+        // une page dont la création échoue est créée à la volée au clic
+        // (avec l'erreur journalisée).
+        foreach (var t in new[] { typeof(DownloadPage), typeof(QueuePage), typeof(HistoryPage), typeof(SettingsPage) })
         {
             try
             {
-                _pages[t.FullName!] = (Page)Activator.CreateInstance(t)!;
+                var page = (Page)Activator.CreateInstance(t)!;
+                _pages[t] = page;
+                PageHost.Children.Add(page);
             }
             catch (Exception ex)
             {
@@ -101,10 +99,11 @@ public sealed partial class MainWindow : Window
         // devient ensuite instantané.
         try
         {
-            if (_pages.TryGetValue(typeof(HistoryPage).FullName!, out var history))
+            if (_pages.TryGetValue(typeof(HistoryPage), out var history) &&
+                _pages.TryGetValue(typeof(DownloadPage), out var download))
             {
-                ContentFrame.Content = history;
-                ContentFrame.Content = _pages[typeof(DownloadPage).FullName!];
+                history.Visibility = Visibility.Visible;
+                download.Visibility = Visibility.Collapsed;
                 _currentPageType = typeof(DownloadPage);
             }
         }
@@ -113,6 +112,41 @@ public sealed partial class MainWindow : Window
             AppServices.Current?.Logger.Error($"Échauffement de l'historique impossible", ex);
         }
 
+        // La page courante est visible au démarrage.
+        ShowPage(typeof(DownloadPage));
+
+    }
+
+    /// <summary>Bascule l'affichage sur une page hébergée dans PageHost :
+    // seule la visibilité change, les arbres visuels des pages pré-créées
+    // sont conservés d'un clic à l'autre (navigation instantanée).</summary>
+    private void ShowPage(Type target)
+    {
+        if (!_pages.TryGetValue(target, out var page))
+        {
+            try
+            {
+                page = (Page)Activator.CreateInstance(target)!;
+                _pages[target] = page;
+                PageHost.Children.Add(page);
+            }
+            catch (Exception ex)
+            {
+                // Cas dégradé : ressources XAML introuvables (build périmée ou
+                // mélangée). Une page cassée ne doit pas emporter l'application
+                // entière : on journalise et on reste sur la page courante.
+                AppServices.Current?.Logger.Error($"Navigation vers {target.Name} impossible", ex);
+                NotificationBanner.Text = Loc.Get("error_generic");
+                NotificationBanner.Visibility = Visibility.Visible;
+                _bannerTimer.Stop();
+                _bannerTimer.Start();
+                return;
+            }
+        }
+
+        foreach (var other in _pages.Values)
+            other.Visibility = ReferenceEquals(other, page) ? Visibility.Visible : Visibility.Collapsed;
+        _currentPageType = target;
     }
 
     private void ApplyLabels()
@@ -133,31 +167,7 @@ public sealed partial class MainWindow : Window
 
         ApplySelectionState(nav);
         if (_currentPageType == target) return;
-
-        if (!_pages.TryGetValue(target.FullName!, out var page))
-        {
-            try
-            {
-                page = (Page)Activator.CreateInstance(target)!;
-                _pages[target.FullName!] = page;
-            }
-            catch (Exception ex)
-            {
-                // Cas dégradé : ressources XAML introuvables (build périmée ou
-                // mélangée). Une page cassée ne doit pas emporter l'application
-                // entière : on journalise et on reste sur la page courante.
-                AppServices.Current?.Logger.Error($"Navigation vers {target.Name} impossible", ex);
-                NotificationBanner.Text = Loc.Get("error_generic");
-                NotificationBanner.Visibility = Visibility.Visible;
-                _bannerTimer.Stop();
-                _bannerTimer.Start();
-                return;
-            }
-        }
-        // Navigation vers l'INSTANCE pré-créée : affecter Frame.Content (et non
-        // Navigate(typeof(...))) évite de reconstruire la page à chaque clic.
-        ContentFrame.Content = page;
-        _currentPageType = target;
+        ShowPage(target);
     }
 
     /// <summary>Marque l'entrée sélectionnée de la barre latérale (fond et texte).</summary>
@@ -217,8 +227,9 @@ public sealed partial class MainWindow : Window
                     PrimaryButtonText = Loc.Get("clipboard_download_button"),
                     CloseButtonText = Loc.Get("clipboard_ignore_button"),
                     // WinUI 3 : Window n'expose pas de propriété XamlRoot ; on la
-                    // récupère via le Frame déjà en place dans la fenêtre.
-                    XamlRoot = ContentFrame.XamlRoot,
+                    // récupère via le conteneur de pages déjà en place dans la
+                    // fenêtre.
+                    XamlRoot = PageHost.XamlRoot,
                 };
                 var choice = await dialog.ShowAsync();
                 if (choice != ContentDialogResult.Primary)
@@ -237,12 +248,8 @@ public sealed partial class MainWindow : Window
                 await _services.Manager.EnqueueAsync(task);
 
                 // Le téléchargement est visible dans la File d'attente : on l'y montre.
-                if (_pages.TryGetValue(typeof(QueuePage).FullName!, out var queuePage))
-                {
-                    ContentFrame.Content = queuePage;
-                    _currentPageType = typeof(QueuePage);
-                    ApplySelectionState(NavQueue);
-                }
+                ShowPage(typeof(QueuePage));
+                ApplySelectionState(NavQueue);
 
                 NotificationBanner.Text = Loc.Get("clipboard_download_started");
                 NotificationBanner.Visibility = Visibility.Visible;
