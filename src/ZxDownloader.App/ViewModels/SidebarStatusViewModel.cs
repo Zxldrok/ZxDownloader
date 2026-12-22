@@ -167,8 +167,10 @@ public sealed partial class SidebarStatusViewModel : ObservableObject
 
     /// <summary>Lit les versions des composants en détaché (les deux
     /// GetVersionAsync lancent des processus externes), puis publie l'état et
-    /// les textes de tooltip sur le fil UI.</summary>
-    private async Task RefreshComponentsAsync()
+    /// les textes de tooltip sur le fil UI. Public : appelé aussi par
+    /// MainWindow après une installation automatique des composants pour
+    /// basculer les dots du pied de barre latérale en vert immédiatement.</summary>
+    public async Task RefreshComponentsAsync()
     {
         try
         {

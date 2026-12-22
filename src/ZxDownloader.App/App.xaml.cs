@@ -44,13 +44,37 @@ public partial class App : Application
 
     protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
-        Trace("OnLaunched : création de la fenêtre principale");
+        Trace("OnLaunched : vérification du marqueur d'installation");
         try
         {
-            _window = new MainWindow();
-            Trace("Fenêtre créée");
-            _window.Activate();
-            Trace("Fenêtre activée");
+            var services = AppServices.Current!;
+            if (services.InstallMarker.IsInstalled())
+            {
+                // Parcours nominal (installation déjà effectuée) : la fenêtre
+                // principale s'ouvre directement. La vérification des composants
+                // reste active en auto-réparation (cas : marqueur présent mais un
+                // composant supprimé manuellement).
+                _window = new MainWindow();
+                Trace("Fenêtre principale créée");
+                _window.Activate();
+                Trace("Fenêtre principale activée");
+                (_window as MainWindow)?.CheckComponentsOnStartup();
+                Trace("Vérification des composants lancée");
+            }
+            else
+            {
+                // Premier lancement : l'assistant d'installation (même thème sombre
+                // que l'app) prend la place de la fenêtre principale. Il installe
+                // les composants manquants, crée le raccourci Bureau et grave le
+                // marqueur ; « Ouvrir ZX Downloader » ouvre ensuite la principale.
+                var coordinator = new FirstLaunchCoordinator(services, window =>
+                {
+                    _window = window;
+                    window.Activate();
+                });
+                coordinator.Start();
+                Trace("Assistant premier lancement activé (marqueur absent)");
+            }
         }
         catch (Exception ex)
         {

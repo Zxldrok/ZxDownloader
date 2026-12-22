@@ -1,4 +1,5 @@
 using Microsoft.UI.Dispatching;
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using ZxDownloader.App.Localization;
@@ -6,6 +7,7 @@ using ZxDownloader.App.Pages;
 using ZxDownloader.App.Services;
 using ZxDownloader.Core;
 using ZxDownloader.Core.Models;
+using ZxDownloader.Core.Services;
 
 namespace ZxDownloader.App;
 
@@ -19,6 +21,10 @@ public sealed partial class MainWindow : Window
     private Type? _currentPageType;
     private readonly Dictionary<Type, Page> _pages = [];
     private readonly DispatcherQueueTimer _bannerTimer;
+    // Garde anti-double-appel de l'offre d'installation des composants au
+    // premier lancement : deux ShowAsync concurrents sur le même XamlRoot
+    // afficheraient deux dialogues superposés.
+    private bool _componentsOfferStarted;
 
     // Mémoire de la taille de l'écran pour le dimensionnement adaptatif de la
     // fenêtre (WinUI 3 n'expose pas d'API XAML pour cela).
@@ -319,5 +325,252 @@ public sealed partial class MainWindow : Window
                 _bannerTimer.Start();
             }
         });
+    }
+
+    /// <summary>Vérifie au premier lancement la présence des composants
+    /// externes (yt-dlp, FFmpeg) et propose leur installation automatique
+    /// depuis les sources officielles. Appelée par App après l'activation de
+    /// la fenêtre : ShowAsync exige une fenêtre activée avec un XamlRoot
+    /// connecté.</summary>
+    public void CheckComponentsOnStartup()
+    {
+        // L'offre d'installation n'est présenté qu'une fois par session : un
+        // second appel (double câblage du hook de démarrage, par exemple) ne
+        // doit pas empiler deux dialogues sur le même XamlRoot.
+        if (_componentsOfferStarted) return;
+        _componentsOfferStarted = true;
+        // Hook de démarrage fire-and-forget : toutes les exceptions sont
+        // capturées et journalisées dans CheckComponentsAsync pour ne jamais
+        // crasher l'app à l'ouverture. Les dots rouges du pied de barre
+        // latérale restent le rappel visuel permanent si l'utilisateur refuse.
+        _ = CheckComponentsAsync();
+    }
+
+    private async Task CheckComponentsAsync()
+    {
+        try
+        {
+            var missing = _services.ComponentInstaller.DetectMissing();
+            if (missing.Count == 0) return;
+
+            var dialog = BuildMissingComponentsDialog(missing);
+            var choice = await dialog.ShowAsync();
+            if (choice != ContentDialogResult.Primary) return;
+
+            await RunComponentInstallationAsync();
+        }
+        catch (Exception ex)
+        {
+            AppServices.Current?.Logger.Warn($"Vérification des composants au premier lancement impossible :: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    /// <summary>Construit le dialogue d'offre : corps localisé + une ligne par
+    /// composant manquant avec son nom et sa taille approximative.</summary>
+    private ContentDialog BuildMissingComponentsDialog(IReadOnlyList<MissingComponent> missing)
+    {
+        var lines = new StackPanel { Spacing = 8, VerticalAlignment = VerticalAlignment.Top };
+        lines.Children.Add(new TextBlock
+        {
+            Text = Loc.Get("setup_missing_body"),
+            TextWrapping = TextWrapping.Wrap,
+        });
+        foreach (var component in missing)
+        {
+            var megabytes = Math.Round(component.EstimatedSizeBytes / 1_000_000.0);
+            lines.Children.Add(new TextBlock
+            {
+                Text = string.Format(Loc.Get("setup_component_line"), component.DisplayName, megabytes),
+                FontWeight = FontWeights.SemiBold,
+            });
+        }
+
+        return new ContentDialog
+        {
+            Title = Loc.Get("setup_missing_title"),
+            Content = lines,
+            PrimaryButtonText = Loc.Get("setup_install_button"),
+            SecondaryButtonText = Loc.Get("setup_later_button"),
+            XamlRoot = PageHost.XamlRoot,
+        };
+    }
+
+    /// <summary>Exécute l'installation automatique des composants manquants avec
+    /// un dialogue de progression (phase + barre + texte localisés). WinUI 3
+    /// n'expose aucune fermeture programmatique de ContentDialog (RequestCloseAsync
+    /// a été retirée de l'API) : dès la fin de l'installation, le dialogue de
+    /// progression est transformé en place en dialogue de résultat — en succès,
+    /// les dots du pied de barre latérale passent au vert ; en échec, un bouton
+    /// « Réessayer » est proposé. Le téléchargement est annulé si l'utilisateur
+    /// ferme le dialogue (Échap ou croix) avant la fin.
+    ///
+    /// Boucle itérative (et non récursion) : chaque « Réessayer » relance une
+    /// itération complète avec un dialogue et un CancellationTokenSource neufs.
+    /// La chaîne d'async ne s'allonge pas indéfiniment et le CTS de chaque
+    /// itération est disposé à la fin de celle-ci — l'installation est
+    /// entièrement observée (await installTask ou return anticipé) avant la
+    /// sortie du corps de boucle, donc aucun callback ne peut toucher le CTS
+    /// après sa disposition. Le bouton « Fermer » du dialogue d'échec sert de
+    /// sortie du parcours : les dots rouges du pied de barre latérale restent
+    /// le rappel visuel permanent.</summary>
+    private async Task RunComponentInstallationAsync()
+    {
+        while (true)
+        {
+            var progressBar = new ProgressBar
+            {
+                Minimum = 0,
+                Maximum = 100,
+                Value = 0,
+                IsIndeterminate = true,
+            };
+            var statusText = new TextBlock { TextWrapping = TextWrapping.Wrap };
+            var content = new StackPanel { Spacing = 8, VerticalAlignment = VerticalAlignment.Top };
+            content.Children.Add(statusText);
+            content.Children.Add(progressBar);
+
+            var dialog = new ContentDialog
+            {
+                Title = Loc.Get("setup_progress_title"),
+                Content = content,
+                XamlRoot = PageHost.XamlRoot,
+            };
+
+            // Disposé à la fin de chaque itération : l'installation est
+            // entièrement observée avant la sortie du corps de boucle, donc
+            // aucun callback (progression, transformation) ne peut toucher le
+            // CTS après sa disposition.
+            using var cts = new CancellationTokenSource();
+            // Marqueur posé quand l'utilisateur ferme le dialogue (Échap ou croix) :
+            // le téléchargement est annulé et la transformation en dialogue de
+            // résultat est skippée pour ne pas toucher un dialogue déjà fermé.
+            var dismissed = false;
+            dialog.Closed += (_, _) => { dismissed = true; cts.Cancel(); };
+
+            // La progression peut arriver depuis le fil de téléchargement : on
+            // marshallé avant de toucher les contrôles du dialogue.
+            var progress = new Progress<InstallerProgress>(update =>
+                PageHost.DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (dismissed) return;
+                    switch (update.Phase)
+                    {
+                        case InstallerPhase.Download:
+                            statusText.Text = string.Format(Loc.Get("setup_phase_download"), update.ComponentName);
+                            progressBar.IsIndeterminate = update.Percent is null;
+                            if (update.Percent is { } percent) progressBar.Value = percent;
+                            break;
+                        case InstallerPhase.Extract:
+                            statusText.Text = string.Format(Loc.Get("setup_phase_extract"), update.ComponentName);
+                            progressBar.IsIndeterminate = true;
+                            break;
+                        case InstallerPhase.Verify:
+                            statusText.Text = string.Format(Loc.Get("setup_phase_verify"), update.ComponentName);
+                            progressBar.IsIndeterminate = true;
+                            break;
+                    }
+                }));
+
+            var installTask = _services.ComponentInstaller.InstallMissingAsync(progress, cts.Token);
+
+            // Fin d'installation (succès ou échec) : le dialogue de progression
+            // est transformé en place en dialogue de résultat — WinUI 3 n'expose
+            // aucune API de fermeture programmatique de ContentDialog, c'est
+            // l'utilisateur qui ferme le dialogue transformé.
+            var transformHook = installTask.ContinueWith(_ =>
+                PageHost.DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (dismissed) return;
+                    ApplyInstallationResult(dialog, installTask);
+                }));
+
+            var choice = await dialog.ShowAsync();
+            await transformHook;
+
+            ComponentInstallOutcome? outcome;
+            try
+            {
+                outcome = await installTask;
+            }
+            catch (OperationCanceledException)
+            {
+                // Dialogue fermé par l'utilisateur avant la fin : téléchargement
+                // annulé proprement, les dots rouges restent le rappel visuel.
+                return;
+            }
+            catch (Exception ex)
+            {
+                AppServices.Current?.Logger.Warn($"Installation des composants interrompue :: {ex.GetType().Name}: {ex.Message}");
+                return;
+            }
+
+            if (outcome.AllSucceeded)
+            {
+                // Rafraîchissement immédiat des dots du pied de barre latérale.
+                await _services.SidebarStatusVm.RefreshComponentsAsync();
+                return;
+            }
+
+            // Échec : « Réessayer » (bouton primaire du dialogue transformé)
+            // relance une nouvelle itération ; « Fermer » ou toute autre
+            // fermeture termine le parcours (dots rouges = rappel permanent).
+            if (choice != ContentDialogResult.Primary)
+                return;
+        }
+    }
+
+    /// <summary>Transforme le dialogue de progression en dialogue de résultat,
+    /// en place : succès (corps simple + « Fermer ») ou échec (message d'erreur,
+    /// liste des composants en échec, « Réessayer » + « Fermer »). Appelée sur
+    /// le fil UI quand la tâche d'installation se termine, à condition que le
+    /// dialogue soit encore ouvert.</summary>
+    private static void ApplyInstallationResult(ContentDialog dialog, Task<ComponentInstallOutcome> installTask)
+    {
+        if (installTask.IsCompletedSuccessfully)
+        {
+            var outcome = installTask.Result;
+            if (outcome.AllSucceeded)
+            {
+                dialog.Title = Loc.Get("setup_success_title");
+                dialog.Content = new TextBlock
+                {
+                    Text = Loc.Get("setup_success_body"),
+                    TextWrapping = TextWrapping.Wrap,
+                };
+                dialog.CloseButtonText = Loc.Get("setup_close_button");
+                return;
+            }
+
+            var lines = new StackPanel { Spacing = 8, VerticalAlignment = VerticalAlignment.Top };
+            lines.Children.Add(new TextBlock
+            {
+                Text = outcome.ErrorMessage ?? Loc.Get("error_generic"),
+                TextWrapping = TextWrapping.Wrap,
+            });
+            foreach (var name in outcome.Failed)
+            {
+                lines.Children.Add(new TextBlock
+                {
+                    Text = $"✗ {name}",
+                    FontWeight = FontWeights.Bold,
+                });
+            }
+            dialog.Title = Loc.Get("setup_error_title");
+            dialog.Content = lines;
+            dialog.PrimaryButtonText = Loc.Get("setup_retry_button");
+            dialog.CloseButtonText = Loc.Get("setup_close_button");
+            return;
+        }
+
+        // Tâche en erreur (ne devrait survenir qu'en cas d'annulation) :
+        // erreur générique avec prise en charge de la reprise.
+        dialog.Title = Loc.Get("setup_error_title");
+        dialog.Content = new TextBlock
+        {
+            Text = Loc.Get("error_generic"),
+            TextWrapping = TextWrapping.Wrap,
+        };
+        dialog.PrimaryButtonText = Loc.Get("setup_retry_button");
+        dialog.CloseButtonText = Loc.Get("setup_close_button");
     }
 }

@@ -35,6 +35,30 @@ public static class Loc
         ["sidebar_queued"] = "{0} en file",
         ["sidebar_done"] = "{0} terminés",
 
+        // Installation automatique des composants au premier lancement.
+        ["setup_missing_title"] = "Composants requis manquants",
+        ["setup_missing_body"] = "yt-dlp et/ou FFmpeg ne sont pas détectés sur ce système. L'application peut les télécharger et installer automatiquement depuis leurs sources officielles.",
+        ["setup_component_line"] = "{0} — environ {1} Mo",
+        ["setup_install_button"] = "Installer automatiquement",
+        ["setup_later_button"] = "Plus tard",
+        ["setup_progress_title"] = "Installation des composants…",
+        ["setup_cancel_button"] = "Annuler l'installation",
+        ["setup_phase_download"] = "Téléchargement de {0}…",
+        ["setup_phase_extract"] = "Extraction de {0}…",
+        ["setup_phase_verify"] = "Vérification de {0}…",
+        ["setup_success_title"] = "Composants installés",
+        ["setup_success_body"] = "yt-dlp et FFmpeg sont prêts à l'emploi. Vous pouvez maintenant analyser et télécharger des médias.",
+        ["setup_error_title"] = "Échec de l'installation des composants",
+        ["setup_retry_button"] = "Réessayer",
+        ["setup_close_button"] = "Fermer",
+
+        // Assistant d'installation du premier lancement (fenêtre dédiée, même
+        // thème sombre que l'application).
+        ["wizard_title"] = "Installation de ZX Downloader",
+        ["wizard_intro"] = "La première exécution configure l'application : téléchargement des composants externes requis (yt-dlp et FFmpeg) depuis leurs sources officielles, puis création du raccourci Bureau.",
+        ["wizard_shortcut_step"] = "Création du raccourci Bureau…",
+        ["wizard_launch_button"] = "Ouvrir ZX Downloader",
+
         ["download_section"] = "Télécharger un média",
         ["url_label"] = "URL du média",
         ["url_placeholder"] = "Collez l'URL ici (plusieurs URLs possible, une par ligne)",
@@ -151,6 +175,29 @@ public static class Loc
         ["sidebar_running"] = "{0} running",
         ["sidebar_queued"] = "{0} in queue",
         ["sidebar_done"] = "{0} completed",
+
+        // Automatic component installation on first launch.
+        ["setup_missing_title"] = "Required components missing",
+        ["setup_missing_body"] = "yt-dlp and/or FFmpeg were not found on this system. The app can download and install them automatically from their official sources.",
+        ["setup_component_line"] = "{0} — about {1} MB",
+        ["setup_install_button"] = "Install automatically",
+        ["setup_later_button"] = "Later",
+        ["setup_progress_title"] = "Installing components…",
+        ["setup_cancel_button"] = "Cancel installation",
+        ["setup_phase_download"] = "Downloading {0}…",
+        ["setup_phase_extract"] = "Extracting {0}…",
+        ["setup_phase_verify"] = "Verifying {0}…",
+        ["setup_success_title"] = "Components installed",
+        ["setup_success_body"] = "yt-dlp and FFmpeg are ready to use. You can now analyze and download media.",
+        ["setup_error_title"] = "Component installation failed",
+        ["setup_retry_button"] = "Retry",
+        ["setup_close_button"] = "Close",
+
+        // First-launch setup wizard (dedicated window, same dark theme).
+        ["wizard_title"] = "Setting up ZX Downloader",
+        ["wizard_intro"] = "The first run configures the app: downloading the required external components (yt-dlp and FFmpeg) from their official sources, then creating the desktop shortcut.",
+        ["wizard_shortcut_step"] = "Creating the desktop shortcut…",
+        ["wizard_launch_button"] = "Open ZX Downloader",
 
         ["download_section"] = "Download a media",
         ["url_label"] = "Media URL",

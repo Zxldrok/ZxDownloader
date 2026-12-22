@@ -23,6 +23,17 @@ public sealed class AppServices
     public FileLogger Logger { get; }
     public IComponentLocator Locator { get; }
     public IProcessRunner Runner { get; }
+    // Installateur automatique des composants manquants (yt-dlp, FFmpeg) au
+    // premier lancement : détecte, télécharge depuis les sources officielles,
+    // vérifie les binaires et enregistre le dossier dans le locator.
+    public ComponentInstallerService ComponentInstaller { get; }
+    // Marqueur d'installation du premier lancement (%LOCALAPPDATA%\ZXDownloader\
+    // install.marker) : sa présence détermine le parcours de démarrage — absent =
+    // assistant d'installation, présent = app directe.
+    public InstallMarkerService InstallMarker { get; }
+    // Création du raccourci Bureau « ZX Downloader » après une installation
+    // réussie (best-effort : un échec n'empêche pas le parcours de succès).
+    public ShortcutService Shortcut { get; }
     public IMediaEngine MediaEngine { get; }
     public IDownloadEngine Engine { get; }
     public ISettingsStore Settings { get; }
@@ -63,6 +74,12 @@ public sealed class AppServices
         Locator = new ComponentLocator(new FileLoggerAdapter<ComponentLocator>(Logger));
         Locator.AddSearchFolder(ComponentsFolder);
         Runner = new ProcessRunner(new FileLoggerAdapter<ProcessRunner>(Logger));
+        ComponentInstaller = new ComponentInstallerService(
+            Locator, Runner, new FileLoggerAdapter<ComponentInstallerService>(Logger), ComponentsFolder);
+        // Marqueur d'installation (premier lancement) et raccourci Bureau :
+        // utilisés par FirstLaunchCoordinator quand le marqueur est absent.
+        InstallMarker = new InstallMarkerService(Path.Combine(DataFolder, "install.marker"));
+        Shortcut = new ShortcutService();
 
         MediaEngine = new FfmpegMediaEngine(Locator, Runner, new FileLoggerAdapter<FfmpegMediaEngine>(Logger));
         Engine = new YtDlpDownloadEngine(Locator, Runner, new FileLoggerAdapter<YtDlpDownloadEngine>(Logger), MediaEngine);
