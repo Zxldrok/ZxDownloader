@@ -1,6 +1,6 @@
 # ZX Downloader
 
-**Téléchargeur multimédia natif pour Windows 11** — Interface moderne inspirée de Stacher7, propulsée par yt-dlp et FFmpeg.
+**Téléchargeur multimédia natif pour Windows 11** — Interface moderne, propulsée par yt-dlp et FFmpeg.
 
 ---
 
