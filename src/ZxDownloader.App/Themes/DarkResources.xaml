@@ -8,7 +8,7 @@
          fond noir, surfaces et pastilles légèrement plus claires, texte gris. -->
     <Color x:Key="AccentColor">#2FB26B</Color>
     <Color x:Key="BackgroundColor">#0E0F12</Color>
-    <Color x:Key="SurfaceColor">#121214</Color>
+    <Color x:Key="SurfaceColor">#16171B</Color>
     <Color x:Key="SubtleSurfaceColor">#1B1B1E</Color>
     <Color x:Key="BorderColor">#262629</Color>
     <Color x:Key="TextPrimaryColor">#ECECEC</Color>
