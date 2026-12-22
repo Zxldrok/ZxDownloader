@@ -132,5 +132,4 @@ MIT — libre d'utilisation, de modification et de distribution.
 
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp) — moteur de téléchargement
 - [FFmpeg](https://ffmpeg.org) — traitement média
-- [Stacher7](https://github.com/Stacher7/Stacher) — inspiration UI/UX
 - [Windows App SDK](https://learn.microsoft.com/windows/apps/windows-app-sdk) — framework WinUI 3
