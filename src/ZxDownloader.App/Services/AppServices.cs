@@ -37,6 +37,10 @@ public sealed class AppServices
     public QueueViewModel QueueVm { get; }
     public HistoryViewModel HistoryVm { get; }
     public SettingsViewModel SettingsVm { get; }
+    // Bloc d'état du pied de barre latérale (compteurs d'activité + santé des
+    // composants). Start() est appelé par MainWindow après la construction,
+    // pour que les journalisations d'erreurs best-effort fonctionnent.
+    public SidebarStatusViewModel SidebarStatusVm { get; }
 
     private AppServices()
     {
@@ -82,6 +86,7 @@ public sealed class AppServices
         HistoryVm = new HistoryViewModel(Repository, Manager, Thumbnails, Conversions, dispatcher);
         SettingsVm = new SettingsViewModel(Settings, Manager, Clipboard,
             (YtDlpDownloadEngine)Engine, MediaEngine);
+        SidebarStatusVm = new SidebarStatusViewModel(Manager, Repository, Engine, MediaEngine, dispatcher);
     }
 
     public static AppServices Create()

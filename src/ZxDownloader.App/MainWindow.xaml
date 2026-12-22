@@ -37,6 +37,12 @@
                     BorderBrush="{StaticResource BorderBrushSubtle}"
                     BorderThickness="0,0,1,0">
                 <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
                     <StackPanel Margin="10,10,10,12" Spacing="2">
                         <Button x:Name="NavDownload" Style="{StaticResource SidebarItemStyle}"
                                 Tag="&#xE896;" Click="OnNavClicked" />
@@ -48,9 +54,80 @@
                                 Tag="&#xE713;" Click="OnNavClicked" />
                     </StackPanel>
 
+                    <!-- Bloc d'état permanent au pied de la barre latérale :
+                         compteurs d'activité (en cours / en file / terminés)
+                         et santé des composants (dots yt-dlp et FFmpeg, avec
+                         la version en tooltip). Mis à jour par le
+                         code-behind à partir de SidebarStatusViewModel. -->
+                    <StackPanel x:Name="SidebarStatusPanel" Grid.Row="1"
+                                Margin="14,0,14,10" Spacing="8">
+                        <TextBlock x:Name="SidebarActivityLabel" FontSize="11"
+                                   Foreground="{StaticResource TextSecondaryBrush}" />
+
+                        <StackPanel Spacing="6">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Ellipse x:Name="SidebarActiveDot" Width="8" Height="8"
+                                         VerticalAlignment="Center" />
+                                <TextBlock x:Name="SidebarActiveText" FontSize="12"
+                                           VerticalAlignment="Center"
+                                           Foreground="{StaticResource TextSecondaryBrush}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Ellipse x:Name="SidebarQueuedDot" Width="8" Height="8"
+                                         VerticalAlignment="Center" />
+                                <TextBlock x:Name="SidebarQueuedText" FontSize="12"
+                                           VerticalAlignment="Center"
+                                           Foreground="{StaticResource TextSecondaryBrush}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Ellipse x:Name="SidebarCompletedDot" Width="8" Height="8"
+                                         VerticalAlignment="Center" />
+                                <TextBlock x:Name="SidebarCompletedText" FontSize="12"
+                                           VerticalAlignment="Center"
+                                           Foreground="{StaticResource TextSecondaryBrush}" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <TextBlock x:Name="SidebarComponentsLabel" FontSize="11"
+                                   Foreground="{StaticResource TextSecondaryBrush}" />
+
+                        <!-- Chips empilés verticalement : sur une barre de 200 px,
+                             deux chips horizontaux rognent la version détectée. -->
+                        <StackPanel Spacing="6">
+                            <StackPanel Orientation="Horizontal" Spacing="6"
+                                        x:Name="YtDlpChip">
+                                <Ellipse x:Name="YtDlpDot" Width="8" Height="8"
+                                         VerticalAlignment="Center" />
+                                <TextBlock x:Name="YtDlpName" FontSize="12"
+                                           VerticalAlignment="Center"
+                                           Foreground="{StaticResource TextSecondaryBrush}" />
+                                <!-- Version détectée affichée en petit texte à
+                                     côté du nom : ToolTip n'existe pas sur les
+                                     FrameworkElement en WinUI 3 (breaking change
+                                     depuis UWP), l'inline est la voie propre. -->
+                                <TextBlock x:Name="YtDlpVersionText" FontSize="10"
+                                           VerticalAlignment="Center"
+                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                           Text="" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6"
+                                        x:Name="FfmpegChip">
+                                <Ellipse x:Name="FfmpegDot" Width="8" Height="8"
+                                         VerticalAlignment="Center" />
+                                <TextBlock x:Name="FfmpegName" FontSize="12"
+                                           VerticalAlignment="Center"
+                                           Foreground="{StaticResource TextSecondaryBrush}" />
+                                <TextBlock x:Name="FfmpegVersionText" FontSize="10"
+                                           VerticalAlignment="Center"
+                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                           Text="" />
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+
                     <!-- Bandeau de notification (fin des téléchargements), en bas
                          de la barre latérale à la manière d'un statut d'app. -->
-                    <TextBlock x:Name="NotificationBanner" VerticalAlignment="Bottom"
+                    <TextBlock x:Name="NotificationBanner" Grid.Row="2"
                                Margin="14,0,14,14" FontSize="12"
                                Foreground="{StaticResource SuccessBrush}"
                                TextWrapping="Wrap" MaxLines="3"

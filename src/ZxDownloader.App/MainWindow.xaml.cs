@@ -47,6 +47,13 @@ public sealed partial class MainWindow : Window
         ApplyLabels();
         ApplySelectionState(NavDownload);
 
+        // Bloc d'état du pied de barre latérale : les propriétés du ViewModel
+        // sont marshallées sur le fil UI par le ViewModel lui-même, donc le
+        // handler ci-dessous s'exécute sur le fil UI sans marshallé additionnel.
+        _services.SidebarStatusVm.PropertyChanged += (_, _) => ApplySidebarStatus();
+        ApplySidebarStatus();
+        _services.SidebarStatusVm.Start();
+
         // Taille initiale adaptative : la fenêtre se cale sur l'écran de
         // l'utilisateur (moins 80 px de marge) plutôt qu'une taille fixe trop
         // petite qui masquait les boutons des lignes. Plafonnée pour rester
@@ -155,6 +162,53 @@ public sealed partial class MainWindow : Window
         NavQueue.Content = Loc.Get("nav_queue");
         NavHistory.Content = Loc.Get("nav_history");
         NavSettings.Content = Loc.Get("nav_settings");
+        ApplySidebarStatus();
+    }
+
+    /// <summary>Met à jour le bloc d'état du pied de barre latérale depuis le
+    /// ViewModel : libellés localisés, compteurs d'activité et dots de santé
+    /// des composants (verts si détectés, rouges sinon, version en tooltip).
+    /// Appelée à la construction, à chaque changement de propriété du ViewModel
+    /// (déjà marshallé sur le fil UI par le ViewModel) et à chaque changement
+    /// de langue.</summary>
+    private void ApplySidebarStatus()
+    {
+        var vm = _services.SidebarStatusVm;
+        var res = Application.Current!.Resources;
+
+        SidebarActivityLabel.Text = Loc.Get("sidebar_activity");
+        SidebarComponentsLabel.Text = Loc.Get("sidebar_components");
+        YtDlpName.Text = Loc.Get("component_ytdlp");
+        FfmpegName.Text = Loc.Get("component_ffmpeg");
+
+        SidebarActiveText.Text = string.Format(Loc.Get("sidebar_running"), vm.ActiveCount);
+        SidebarQueuedText.Text = string.Format(Loc.Get("sidebar_queued"), vm.QueuedCount);
+        SidebarCompletedText.Text = string.Format(Loc.Get("sidebar_done"), vm.CompletedCount);
+
+        // Dots : émeraude quand il y a de l'activité, gris sinon ; les dots
+        // composants suivent la détection (vert = prêt, rouge = absent).
+        SidebarActiveDot.Fill = vm.ActiveCount > 0
+            ? (Microsoft.UI.Xaml.Media.Brush)res["AccentBrush"]
+            : (Microsoft.UI.Xaml.Media.Brush)res["TextSecondaryBrush"];
+        SidebarQueuedDot.Fill = vm.QueuedCount > 0
+            ? (Microsoft.UI.Xaml.Media.Brush)res["AccentBrush"]
+            : (Microsoft.UI.Xaml.Media.Brush)res["TextSecondaryBrush"];
+        SidebarCompletedDot.Fill = vm.CompletedCount > 0
+            ? (Microsoft.UI.Xaml.Media.Brush)res["AccentBrush"]
+            : (Microsoft.UI.Xaml.Media.Brush)res["TextSecondaryBrush"];
+
+        // Dots composants : vert si détecté, rouge sinon. La version détectée
+        // est affichée en petit texte à côté du nom (ToolTip n'existe pas sur
+        // les FrameworkElement en WinUI 3 — breaking change depuis UWP).
+        YtDlpDot.Fill = vm.YtDlpReady
+            ? (Microsoft.UI.Xaml.Media.Brush)res["SuccessBrush"]
+            : (Microsoft.UI.Xaml.Media.Brush)res["DangerBrush"];
+        YtDlpVersionText.Text = vm.YtDlpVersion;
+
+        FfmpegDot.Fill = vm.FfmpegReady
+            ? (Microsoft.UI.Xaml.Media.Brush)res["SuccessBrush"]
+            : (Microsoft.UI.Xaml.Media.Brush)res["DangerBrush"];
+        FfmpegVersionText.Text = vm.FfmpegVersion;
     }
 
     private void OnNavClicked(object sender, RoutedEventArgs e)

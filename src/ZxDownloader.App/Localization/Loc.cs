@@ -28,6 +28,13 @@ public static class Loc
         ["nav_history"] = "Historique",
         ["nav_settings"] = "Paramètres",
 
+        // Pied de barre latérale : bloc d'état permanent (activité + composants).
+        ["sidebar_activity"] = "Activité",
+        ["sidebar_components"] = "Composants",
+        ["sidebar_running"] = "{0} en cours",
+        ["sidebar_queued"] = "{0} en file",
+        ["sidebar_done"] = "{0} terminés",
+
         ["download_section"] = "Télécharger un média",
         ["url_label"] = "URL du média",
         ["url_placeholder"] = "Collez l'URL ici (plusieurs URLs possible, une par ligne)",
@@ -137,6 +144,13 @@ public static class Loc
         ["nav_queue"] = "Queue",
         ["nav_history"] = "History",
         ["nav_settings"] = "Settings",
+
+        // Sidebar footer: permanent status block (activity + components).
+        ["sidebar_activity"] = "Activity",
+        ["sidebar_components"] = "Components",
+        ["sidebar_running"] = "{0} running",
+        ["sidebar_queued"] = "{0} in queue",
+        ["sidebar_done"] = "{0} completed",
 
         ["download_section"] = "Download a media",
         ["url_label"] = "Media URL",
